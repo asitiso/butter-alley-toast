@@ -7,7 +7,7 @@
   const lastDay=B.days.length-1;
   const latestClear=profile.records.findLastIndex(record=>record?.stamps>0);
   profile.unlocked=Math.min(lastDay,Math.max(profile.unlocked,latestClear+1));
-  let mode='home',sel=profile.shift?.dailyKey?profile.unlocked:(profile.shift?.day??profile.unlocked),s=profile.shift,modal='',pending=null,notice='',noticeUntil=0,last=performance.now(),banked=0,saveTime=0, ticketKey='',plateKey='', recentServe=false, departingId=0, thankUntil=0, frontKey='';
+  let mode='home',sel=profile.shift?.dailyKey?profile.unlocked:(profile.shift?.day??profile.unlocked),s=profile.shift,modal='',pending=null,notice='',noticeUntil=0,last=performance.now(),banked=0,saveTime=0, ticketKey='',plateKey='', recentServe=false;
   const el=id=>document.getElementById(id);
   const today=()=>{const d=new Date(); return `${d.getFullYear()}-${U.num(d.getMonth()+1)}-${U.num(d.getDate())}`;};
   const fmt=n=>n.toLocaleString('ko-KR');
@@ -37,7 +37,7 @@
     sheet('book','메뉴 수첩',`<div class="recipes">${B.menus.map((r,i)=>{const d=B.days.findIndex(day=>day.pool.includes(i)); const open=profile.unlocked>=d;return `<article><div class="recipe-art">${r.items.map(k=>U.img(k)).join('')}</div><div><b>${r.name}</b><small>${r.items.map(k=>B.labels[k]).join(' · ')}</small></div><em>${open?'영업 중':`${d+1}일차`}</em></article>`;}).join('')}</div>`);
   }
   function play(){
-    if(!s)return;mode='play';document.body.dataset.mode=mode; s.paused=false; notice='';recentServe=false;departingId=0;thankUntil=0;frontKey=''; ticketKey='';plateKey='';banked=0;saveTime=0; last=performance.now();
+    if(!s)return;mode='play';document.body.dataset.mode=mode; s.paused=false; notice='';recentServe=false; ticketKey='';plateKey='';banked=0;saveTime=0; last=performance.now();
     screen.innerHTML=U.station(s);window.scrollTo(0,0);draw();save();
   }
   function begin(day,dailyKey=''){
@@ -84,12 +84,12 @@
     const servedId=s.queue[0].id;
     const res=B.action(s,kind,value);if(!res)return;
     if(feedback[res])tell(feedback[res]);else notice='';
-    if(res==='perfect'||res==='served'){if(!s.trial)profile.lessonDone=true; recentServe=true;departingId=servedId;thankUntil=performance.now()+1450;
+    if(res==='perfect'||res==='served'){if(!s.trial)profile.lessonDone=true; recentServe=true;
       setTimeout(()=>{recentServe=false;},550); if(navigator.vibrate)navigator.vibrate(22);}
     if(['recipe','needDrink','occupied'].includes(res)) {A.play('warning');const card=el('order');card.classList.remove('nudge');void card.offsetWidth;card.classList.add('nudge');}
     else A.play(res);
     if(s.ended){finish();return;}
-    draw();save();
+    draw(res==='perfect'||res==='served'?servedId:0);save();
   }
   function tick(dt){
     if(mode!=='play'||s.paused||s.ended)return;
@@ -102,22 +102,14 @@
     if(s.ended){finish();return;}
     saveTime+=dt;if(saveTime>1){saveTime=0;save();}
   }
-  function draw(){
+  function draw(servedId=0){
     if(mode!=='play')return;
     const cfg=B.config(s),cur=s.queue[0],items=s.plate?.items||[];
     const first=B.isPacking(cur), patience=s.trial?0:B.patience(s,cur);
     const late=!s.trial && !s.lesson && cur.left<patience*.4;
-    const thanking=!late && cur.id===departingId+1 && performance.now()<thankUntil;
-    const guest=U.guest(thanking?departingId:cur.id), mood=thanking?'happy':late?'late':'wait';
-    const face=guest.key+'-'+mood;
-    if(face!==frontKey){
-      el('queueFront').innerHTML=U.img(face,guest.name);
-      el('queueFront').dataset.mood=mood;
-      el('queueSpeech').textContent=thanking?guest.thanks:late?guest.hurry:'';
-      frontKey=face;
-    }
     const tk=[cur.id,!!cur.packed,...items,s.juice>=2.5,late].join('.');
     if(tk!==ticketKey){
+      U.drawLine(el('queueLine'),s,late,servedId);
       el('order').innerHTML=U.ticket(s,late);const n=s.queue[1];
       el('next').innerHTML=n?`<span>다음 주문</span><b>${n.second!==undefined?'토스트 두 장':B.menus[n.menu].name}${n.drink?' + 주스':''}</b>`:'<b>마지막 주문</b>';ticketKey=tk;
     }
@@ -203,9 +195,15 @@
     if(e.key==='1'||e.key==='2')act('pan',Number(e.key)-1);
     if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();act('serve');}
   });
-  window.render_game_to_text=()=>JSON.stringify({mode,modal,day:sel+1,...(mode==='play'?{counter:{name:el('queueFront').firstElementChild?.alt,mood:el('queueFront').dataset.mood,speech:el('queueSpeech').textContent}}:{}),coordinates:'화면 왼쪽 위 원점, 오른쪽 +x 아래 +y',unlocked:profile.unlocked+1,...(s?{state:s,grill:s.pans.map(t=>B.stage(s,t)),current:s.queue[0]?B.menus[B.activeMenu(s.queue[0])]:null,next:s.queue[1]?B.menus[s.queue[1].menu]:null}:{})});
+  function counterState(){
+    const people=[...el('queueLine').querySelectorAll('.queue-person:not(.leaving)')];
+    const front=people.find(person=>person.dataset.place==='0');
+    return {counter:{name:front.alt,mood:front.dataset.mood,speech:el('queueSpeech').textContent},
+      waitingLine:people.map(person=>({id:Number(person.dataset.id),name:U.guest(Number(person.dataset.id)).name,place:Number(person.dataset.place)}))};
+  }
+  window.render_game_to_text=()=>JSON.stringify({mode,modal,day:sel+1,...(mode==='play'?counterState():{}),coordinates:'화면 왼쪽 위 원점, 오른쪽 +x 아래 +y',unlocked:profile.unlocked+1,...(s?{state:s,grill:s.pans.map(t=>B.stage(s,t)),current:s.queue[0]?B.menus[B.activeMenu(s.queue[0])]:null,next:s.queue[1]?B.menus[s.queue[1].menu]:null}:{})});
   window.advanceTime=ms=>{for(let t=0;t<ms && mode==='play';t+=50)tick(Math.min(50,ms-t)/1000);draw();last=performance.now();};
-  window.addEventListener('resize',draw);
+  window.addEventListener('resize',()=>draw());
   if(s)s.paused=true;save();home();requestAnimationFrame(frame);
   if('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !location.hostname.endsWith('androidplatform.net')){
     const cacheGame=()=>navigator.serviceWorker.register('sw.js').catch(()=>{});

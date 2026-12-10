@@ -1,7 +1,7 @@
 {
   "name": "butter-alley-toast",
   "private": true,
-  "version": "1.2.1",
+  "version": "1.3.0",
   "type": "module",
   "scripts": {
     "test": "node --test tests/rules.mjs",

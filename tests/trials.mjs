@@ -41,12 +41,14 @@ for(const [name,engine] of Object.entries({chromium,webkit})){
     const original=(await profile()).shift;
     await tap('trials');await shot('courses');assert.equal(await page.locator('.course').count(),3);
     await tap('course','picnic');await advance(16000);assert.equal((await state()).state.elapsed,0);
+    assert.deepEqual((await state()).waitingLine.map(person=>person.id),[1,2,3]);
     await tap('juice');await advance(6500);assert.equal((await state()).counter.mood,'wait');await playToast();
     await tap('pause');const paused=(await state()).state;await advance(12000);
     assert.deepEqual((await state()).state,paused);
     await tap('leave');await page.reload();await tap('trials');
     assert.match(await page.locator('.course-picnic').innerText(),/1\/3/);
     await tap('course','picnic');assert.equal((await state()).state.served,1);
+    assert.deepEqual((await state()).waitingLine.map(person=>person.id),[2,3]);
     await complete();const first=(await profile()).trialBest.picnic;
     assert.equal(first.total,first.splits[2]);
     await tap('trialRetry');await complete();
