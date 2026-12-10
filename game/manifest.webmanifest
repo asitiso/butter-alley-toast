@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "버터골목 토스트",
+  "short_name": "버터골목",
+  "lang": "ko",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fff5dc",
+  "theme_color": "#fff5dc",
+  "icons": [
+    {"src":"art/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {
+      "src": "art/icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

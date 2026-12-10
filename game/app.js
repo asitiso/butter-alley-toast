@@ -1,0 +1,152 @@
+(()=> {
+  const B=Bakery,U=BakeryUI,A=BakerySound, key='butter-alley-v1';
+  const screen=document.querySelector('#screen'),dialog=document.querySelector('#sheet'),content=document.querySelector('#sheetContent');
+  const empty=()=>({version:1,unlocked:0,records:[],daily:null,lessonDone:false,sound:true,shift:null});
+  let profile=empty();
+  try {const old=JSON.parse(localStorage.getItem(key)); if(old?.version===1 && Array.isArray(old.records)) profile={...profile,...old};} catch {}
+  let mode='home',sel=profile.shift?.dailyKey?profile.unlocked:(profile.shift?.day??profile.unlocked),s=profile.shift,modal='',pending=null,notice='',noticeUntil=0,last=performance.now(),banked=0,saveTime=0, ticketKey='',plateKey='', recentServe=false, thankUntil=0;
+  const el=id=>document.getElementById(id);
+  const today=()=>{const d=new Date(); return `${d.getFullYear()}-${U.num(d.getMonth()+1)}-${U.num(d.getDate())}`;};
+  const fmt=n=>n.toLocaleString('ko-KR');
+  function save() {profile.shift=s&&!s.ended?s:null; try{localStorage.setItem(key,JSON.stringify(profile));}catch {}}
+  function soundIcon() {
+    A.enable(profile.sound); const b=document.querySelector('[data-act=sound]');
+    b.innerHTML=U.icon(profile.sound?'sound':'mute'); b.setAttribute('aria-label',profile.sound?'소리 끄기':'소리 켜기'); b.setAttribute('aria-pressed',String(profile.sound));
+  }
+  document.querySelectorAll('[data-icon]').forEach(n=>n.outerHTML=U.icon(n.dataset.icon)); soundIcon();
+  function home(){mode='home';document.body.dataset.mode=mode;screen.innerHTML=U.home(sel,profile,!!s);window.scrollTo(0,0);}
+  function closeSheet(resume=true){if(dialog.open)dialog.close();modal='';
+    if(mode==='play'&&s && resume){s.paused=false;last=performance.now();save();}}
+  function sheet(type,title,body,buttons='') {
+    modal=type;if(mode==='play'&&s){s.paused=true;save();}
+    content.innerHTML=`<div class="sheet-top"><h2 id="sheetTitle">${title}</h2><button data-act="close" class="round" aria-label="닫기">${U.icon('close')}</button></div>${body}${buttons?`<div class="sheet-actions">${buttons}</div>`:''}`;
+    if(!dialog.open)dialog.showModal();
+  }
+  function help() {
+    sheet('help','버터의 조리 노트',`<ol class="instructions"><li>${U.img('golden')}<div><b>노릇할 때 한 번 더</b><p>빈 철판을 눌러 빵을 올려요. ‘딱 좋아!’가 뜰 때 눌러 포장대로 옮기면 굽기 보너스를 받아요.</p></div></li><li>${U.img('cheese')}<div><b>주문표대로 담기</b><p>재료를 누르면 올라가요. 잘못 담았으면 같은 재료를 한 번 더 눌러 빼세요.</p></div></li><li>${U.img('wrapped')}<div><b>따뜻할 때 건네기</b><p>포장 버튼을 누르거나 포장대의 빵을 위로 밀어요. 주문표 아래 기다림 막대가 40% 넘게 남으면 연속 주문이 쌓여요.</p></div></li><li>${U.img('juice')}<div><b>기다리는 시간 활용하기</b><p>두 번째 철판에 빵을 미리 올려요. 3일차부터는 주스도 미리 따라 둘 수 있어요.</p></div></li></ol><p class="note">★ 목표 달성 · ★★ 목표보다 1건 더, 연속 3건<br>★★★ 목표보다 2건 더, 목표 절반 이상 황금 굽기, 탄 빵과 떠난 손님 0</p>`,`<button class="primary" data-act="close">알겠어요 ${U.icon('check')}</button>`);
+  }
+  function book(){
+    sheet('book','메뉴 수첩',`<div class="recipes">${B.menus.map((r,i)=>{const d=B.days.findIndex(day=>day.pool.includes(i)); const open=profile.unlocked>=d;return `<article><div class="recipe-art">${r.items.map(k=>U.img(k)).join('')}</div><div><b>${r.name}</b><small>${r.items.map(k=>B.labels[k]).join(' · ')}</small></div><em>${open?'영업 중':`${d+1}일차`}</em></article>`;}).join('')}</div>`);
+  }
+  function play(){
+    if(!s)return;mode='play';document.body.dataset.mode=mode; s.paused=false; notice='';recentServe=false;thankUntil=0; ticketKey='';plateKey='';banked=0;saveTime=0; last=performance.now();
+    screen.innerHTML=U.station(s);window.scrollTo(0,0);draw();save();
+  }
+  function begin(day,dailyKey=''){
+    sel=day;s=B.open(day,dailyKey,!profile.lessonDone);closeSheet(false);play();
+  }
+  function daily(){
+    const date=today(), score=profile.daily?.date===date?profile.daily.score:0;
+    sheet('daily','오늘의 러시',`<div class="daily-cover">${U.img('miso')}<b>${date.replaceAll('-','.')}</b></div><p class="description">60초 동안 모든 메뉴가 들어와요. 오늘은 다시 도전해도 같은 주문 순서예요.</p><p class="note">오늘 내 최고 점수　${fmt(score)}점</p>`,`<button class="primary" data-act="rushStart">러시 시작 ${U.icon('arrow')}</button>`);
+  }
+  function replace(task){if(!s){task();return;}pending=task;sheet('replace','새 영업을 열까요?',`<p class="description">진행 중인 영업은 여기서 끝나요. 완료한 날짜와 최고 기록은 보관해요.</p>`,`<button class="soft" data-act="close">돌아가기</button><button class="primary" data-act="replace">새로 시작</button>`);}
+  function pause(){sheet('pause','잠깐 쉬어가요',`<div class="pause-art">${U.img('butter')}</div><p class="description">철판과 주문을 잠시 멈췄어요.</p>`,`<button class="soft" data-act="leave">가게로</button><button class="primary" data-act="close">이어서 굽기 ${U.icon('arrow')}</button>`);}
+  function finish(){
+    mode='result';document.body.dataset.mode=mode; const cfg=B.config(s),stars=B.stamps(s),success=stars>0;
+    if(s.dailyKey){const old=profile.daily;profile.daily={date:s.dailyKey,score:Math.max(s.score,old?.date===s.dailyKey?old.score:0)};}
+    else{const prev=profile.records[s.day];profile.records[s.day]={stamps:Math.max(prev?.stamps||0,stars),score:Math.max(prev?.score||0,s.score)};if(success)profile.unlocked=Math.max(profile.unlocked,Math.min(4,s.day+1));}
+    save(); A.play('end');
+    const final=!s.dailyKey&&s.day===4&&success, again=s.dailyKey?'러시 다시 도전':'다시 굽기';
+    screen.innerHTML=`<section class="receipt"><div class="receipt-head">${U.img('butter')}<small>${s.dailyKey?'DAILY RUSH':`DAY ${U.num(s.day+1)}`} ・ 영업 정산</small><h1>${final?'골목 축제 대성공!':success?'오늘도 잘 구웠어요!':'오늘의 영업 마감'}</h1><div class="stars" aria-label="별 ${stars}개">${'★'.repeat(stars)}<span>${'☆'.repeat(3-stars)}</span></div></div><div class="receipt-total"><span>매출 점수</span><b>${fmt(s.score)}<small>점</small></b></div><dl>${[['건넨 주문',`${s.served} / ${cfg.goal}건`],['최고 연속 주문',`${s.bestCombo}건`],['황금 굽기',`${s.perfect}장`],['탄 빵 · 떠난 손님',`${s.burns}장 · ${s.missed}명`]].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl><p>${s.dailyKey?`오늘 내 최고 ${fmt(profile.daily.score)}점`:final?'닷새간 버터네 가게를 찾아준 손님들이 인사해요.':success?`다음 영업은 ‘${B.days[s.day+1].name}’예요.`:`${cfg.goal-s.served}건 더 건네면 다음 도장을 받아요.`}</p><div class="result-buttons"><button class="soft" data-act="lobby">가게로</button><button class="primary" data-act="${!s.dailyKey&&success&&!final?'nextDay':'retry'}">${!s.dailyKey&&success&&!final?'다음 영업':again} ${U.icon('arrow')}</button></div></section>`;
+    window.scrollTo(0,0);
+  }
+  const feedback={wait:'아직 속이 하얘요. 조금만 기다려요.',occupied:'포장대의 토스트를 먼저 건네요.',discard:'탄 빵을 치웠어요. 새 빵을 올려요.',needBread:'구운 빵을 포장대로 가져와요.',recipe:'주문표의 재료와 맞춰 주세요.',needDrink:'세트에는 완성된 주스가 필요해요.',pour:'주스를 따르는 중이에요.',pouring:'주스가 차고 있어요.',drinkReady:'주스 한 잔 준비됐어요.',perfect:'황금빛 토스트 배달 완료!',served:'따끈한 토스트 배달 완료!',removed:'재료를 뺐어요.'};
+  function tell(msg,seconds=1.7){notice=msg;noticeUntil=performance.now()+seconds*1000;}
+  function act(kind,value){
+    if(!s||mode!=='play'||s.paused)return;
+    const guest=U.guest(s.queue[0].id);
+    const res=B.action(s,kind,value);if(!res)return;
+    if(feedback[res])tell(feedback[res]);else notice='';
+    if(res==='perfect'||res==='served'){profile.lessonDone=true; recentServe=true;thankUntil=performance.now()+1450;
+      el('thanks').innerHTML=U.img(guest.key+'-happy')+'<span>'+guest.thanks+'</span>';setTimeout(()=>{recentServe=false;},550); if(navigator.vibrate)navigator.vibrate(22);}
+    if(['recipe','needDrink','occupied'].includes(res)) {A.play('warning');const card=el('order');card.classList.remove('nudge');void card.offsetWidth;card.classList.add('nudge');}
+    else A.play(res);
+    draw();save();
+  }
+  function tick(dt){
+    if(mode!=='play'||s.paused||s.ended)return;
+    const before=s.pans.map(t=>B.stage(s,t)),id=s.queue[0].id,juice=s.juice;
+    B.tick(s,dt);
+    const phases=s.pans.map(t=>B.stage(s,t));
+    if(phases.some((v,i)=>v==='gold'&&before[i]==='raw') || (juice>=0&&juice<2.5&&s.juice===2.5))A.play('ready');
+    if(phases.some((v,i)=>v==='burnt'&&before[i]!=='burnt')){A.play('warning');tell('빵이 탔어요. 눌러서 치워요.');}
+    if(id!==s.queue[0].id){A.play('warning');tell('손님이 떠났어요. 다음 주문을 봐요.');}
+    if(s.ended){finish();return;}
+    saveTime+=dt;if(saveTime>1){saveTime=0;save();}
+  }
+  function draw(){
+    if(mode!=='play')return;
+    const cfg=B.config(s),cur=s.queue[0],items=s.plate?.items||[];
+    el('thanks').classList.toggle('show',performance.now()<thankUntil);
+    const tk=[cur.id,...items,s.juice>=2.5,cur.left<cfg.patience*.4].join('.');
+    if(tk!==ticketKey){
+      el('order').innerHTML=U.ticket(s);const n=s.queue[1];
+      el('next').innerHTML=`<span>다음 주문</span><b>${B.menus[n.menu].name}${n.drink?' + 주스':''}</b>`;ticketKey=tk;
+    }
+    el('patience').style.width=`${Math.max(0,cur.left/cfg.patience*100)}%`;
+    el('patience').className=cur.left<cfg.patience*.4?'low':'';
+    el('clock').textContent=`${Math.ceil(cfg.seconds-s.elapsed)}초`;el('served').textContent=`${s.served}/${cfg.goal}`;el('points').textContent=fmt(s.score);el('combo').textContent=`×${s.combo}`;
+    const phases=s.pans.map(t=>B.stage(s,t));
+    const captions={empty:'＋ 빵 올리기',raw:'굽는 중',gold:'딱 좋아! 꺼내기',cooked:'어서 꺼내기',burnt:'탄 빵 치우기'};
+    phases.forEach((p,i)=>{const label=el('pan'+i); label.textContent=captions[p];label.dataset.phase=p;label.parentNode.setAttribute('aria-label',`${i+1}번 철판 ${captions[p]}`);});
+    U.drawPan(el('panArt'),s);
+    const pk=JSON.stringify([s.plate,recentServe]);
+    if(pk!==plateKey){
+      el('board').innerHTML=s.plate?`<div class="stack">${U.img('golden')}${items.map((k,i)=>`<img src="art/${k}.webp" alt="${B.labels[k]}" style="--layer:${i+1}">`).join('')}</div>`:recentServe?U.img('wrapped','포장한 토스트','parcel'):`<span>포장지</span>`;
+      el('board').setAttribute('aria-label',s.plate?'토스트를 위로 밀어 포장':'빈 포장지');plateKey=pk;
+    }
+    document.querySelectorAll('[data-act=topping]').forEach(b=>{const v=items.includes(b.dataset.value); b.classList.toggle('on',v);b.setAttribute('aria-pressed',String(v));});
+    if(cfg.drink)el('juiceText').textContent=s.juice<0?'주스 따르기':s.juice>=2.5?'주스 완성':`${Math.ceil(2.5-s.juice)}초 뒤 완성`;
+    const complete=B.menus[cur.menu].items.length===items.length&&B.menus[cur.menu].items.every(k=>items.includes(k))&&(!cur.drink||s.juice>=2.5);
+    document.querySelector('[data-act=serve]').classList.toggle('ready',complete);
+    let hint='빈 철판을 눌러 빵을 올려요.';
+    if(s.plate)hint=complete?'다 됐어요! 따뜻할 때 건네요.':'주문표를 보고 재료를 담아요.';
+    else if(phases.includes('gold')||phases.includes('cooked')) hint='노릇한 빵을 눌러 꺼내요!';
+    else if(phases.includes('raw'))hint='빵이 익는 동안 다음 주문을 봐요.';
+    if(s.lesson&&!s.plate&&!phases.includes('raw')&&!phases.includes('gold'))hint='첫 주문은 연습이에요. 빵을 올려요.';
+    const text=notice && performance.now()<noticeUntil?notice:hint;
+    if(el('tip').textContent!==text)el('tip').textContent=text;
+  }
+  function frame(now){const dt=Math.min(.15,Math.max(0,(now-last)/1000));last=now;
+    if(mode==='play'&&!s.paused){tick(dt);banked+=dt;if(banked>=1/15){draw();banked=0;}}requestAnimationFrame(frame);}
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const action=b.dataset.act,v=b.dataset.value;
+    A.unlock();
+    switch(action){
+      case 'sound':profile.sound=!profile.sound;soundIcon();save();A.play('tap');break;
+      case 'book':book();break;case 'help':help();break;
+      case 'start': if(s)play();else begin(sel);break;
+      case 'day':if(Number(v)!==sel||s){replace(()=>{s=null;sel=Number(v);save();closeSheet(false);home();});} break;
+      case 'daily':daily();break;case 'rushStart':replace(()=>begin(4,today()));break;
+      case 'replace':{const go=pending;pending=null;go?.();break;}
+      case 'pause':pause();break;case 'close':closeSheet();break;
+      case 'leave':closeSheet(false);if(s.dailyKey)sel=profile.unlocked;save();home();break;
+      case 'lobby':sel=s.dailyKey?profile.unlocked:Math.min(profile.unlocked,s.day+(B.stamps(s)>0?1:0));s=null;save();home();break;
+      case 'retry':begin(s.day,s.dailyKey);break;case 'nextDay':begin(s.day+1);break;
+      case 'pan':act(action,Number(v));break;case 'topping':case 'juice':case 'serve':act(action,v);break;
+    }
+  });
+  let touchStart=null;
+  document.addEventListener('pointerdown',e=>{if(e.target.closest('#board')&&mode==='play'){touchStart={id:e.pointerId,y:e.clientY};e.target.closest('#board').setPointerCapture(e.pointerId);}});
+  document.addEventListener('pointerup',e=>{if(touchStart?.id===e.pointerId){if(touchStart.y-e.clientY>28)act('serve');touchStart=null;}});
+  document.addEventListener('pointercancel',()=>touchStart=null);
+  dialog.addEventListener('cancel',e=>{e.preventDefault();closeSheet();});
+  function interrupt(){if(mode==='play'&&!dialog.open)pause();}
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt();});
+  window.addEventListener('pagehide',()=>{if(mode==='play'){s.paused=true;save();}});
+  window.addEventListener('pageshow',()=>{if(mode==='play'&&s.paused&&!dialog.open)pause();});
+  window.butterPause=interrupt;
+  window.butterBack=()=>{if(dialog.open){closeSheet();return true;}if(mode==='play'){pause();return true;}if(mode==='result'){document.querySelector('[data-act=lobby]').click();return true;}return false;};
+  window.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&!dialog.open&&mode==='play'){pause();return;}
+    if(e.key.toLowerCase()==='f'&&!e.repeat){if(document.fullscreenElement)document.exitFullscreen?.();else document.documentElement.requestFullscreen?.().catch(()=>{});return;}
+    if(mode!=='play'||dialog.open||e.repeat)return;
+    if(e.key==='1'||e.key==='2')act('pan',Number(e.key)-1);
+    if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();act('serve');}
+  });
+  window.render_game_to_text=()=>JSON.stringify({mode,modal,day:sel+1,coordinates:'화면 왼쪽 위 원점, 오른쪽 +x 아래 +y',unlocked:profile.unlocked+1,...(s?{state:s,grill:s.pans.map(t=>B.stage(s,t)),current:B.menus[s.queue[0].menu],next:B.menus[s.queue[1].menu]}:{})});
+  window.advanceTime=ms=>{for(let t=0;t<ms && mode==='play';t+=50)tick(Math.min(50,ms-t)/1000);draw();last=performance.now();};
+  window.addEventListener('resize',draw);
+  if(s)s.paused=true;home();requestAnimationFrame(frame);
+  if('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !location.hostname.endsWith('androidplatform.net'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();

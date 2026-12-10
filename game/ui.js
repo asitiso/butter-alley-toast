@@ -1,0 +1,67 @@
+(()=> {
+  const {days,menus,labels,config,stage}=Bakery;
+  const shapes={
+    sound:'<path d="M4 9h4l5-4v14l-5-4H4zM16 8q5 4 0 8m2-11q8 7 0 14"/>',mute:'<path d="M4 9h4l5-4v14l-5-4H4zM17 9l5 6m0-6-5 6"/>',
+    book:'<path d="M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1zM12 6v14"/>',help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9q.5-4 4-2 3 2-.5 4.4-1 .5-1 2M12 17h.01"/>',
+    arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',lock:'<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+    clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',pause:'<path stroke-width="3.5" d="M8 5v14m8-14v14"/>',
+    close:'<path d="m6 6 12 12M18 6 6 18"/>',check:'<path d="m4 12 5 5L20 6"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/>',
+    ticket:'<path d="M4 3h16v18l-3-2-2 2-3-2-3 2-2-2-3 2zM8 8h8M8 12h6"/>',
+    fire:'<path d="M12 2c2 6 7 7 7 13a7 7 0 0 1-14 0c0-3 2-6 4-8q0 4 2 4 3-3 1-9z"/>',
+    paw:'<ellipse cx="6" cy="8" rx="2" ry="3"/><ellipse cx="12" cy="5.5" rx="2" ry="3"/><ellipse cx="18" cy="8" rx="2" ry="3"/><path d="M5 17c0-3 5-7 7-7s7 4 7 7-3 3-7 2c-4 1-7 1-7-2z"/>'
+  };
+  const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${shapes[k]||''}</svg>`;
+  const img=(key,alt='',cl='')=>`<img class="${cl}" src="art/${key}.webp" alt="${alt}" draggable="false">`;
+  const num=n=>String(n).padStart(2,'0');
+  const inks=['egg','ham','juice','lettuce','wrapped'];
+  function home(day,profile,resume) {
+    const cfg=days[day];
+    return `<section class="poster"><div class="poster-art" role="img" aria-label="앞치마를 두른 고양이 버터가 철판에서 달걀 토스트를 들어 올린다"></div><div class="poster-copy"><div class="english"><span></span>BUTTER ALLEY TOAST<span></span></div><h1>버터골목<br><em>토스트</em><i class="spark">✦</i></h1><p>${resume?(profile.shift?.dailyKey?'오늘의 러시 주문표가 기다리고 있어요.':'잠시 덮어 둔 주문표가 기다리고 있어요.'):'노릇하게 굽고, 차곡차곡 담아 <br>골목 손님에게 따끈한 한 끼를 건네요.'}</p><button id="start" class="primary" data-act="start">${resume?'영업 이어하기':day===0&&!profile.records[0]?'첫 영업 시작':`${day+1}일차 영업 시작`}${icon('arrow')}</button></div></section>
+    <section class="journal"><div class="section-title"><h2>${icon('book')} 영업 수첩</h2><span>${profile.records.filter(x=>x?.stamps>0).length} / ${days.length}일 완료</span></div><div class="day-list">${days.map((d,i)=>`<button class="day ${i===day?'chosen':''}" data-act="day" data-value="${i}" aria-pressed="${i===day}" ${i>profile.unlocked?'disabled':''}><span>DAY ${num(i+1)}</span>${i>profile.unlocked?icon('lock'):img(inks[i])}<b>${d.name}</b><small>${profile.records[i]?.stamps?'★'.repeat(profile.records[i].stamps):i>profile.unlocked?'준비 중':i===day?'선택됨':'영업 가능'}</small></button>`).join('')}</div><div class="journal-end"><p>${icon('ticket')} ${profile.records[day]?.score ? `내 최고 ${profile.records[day].score.toLocaleString('ko-KR')}점 · 목표 ${cfg.goal}건` : cfg.detail}</p><button data-act="daily" class="text-btn">${icon('fire')} 오늘의 러시 ${icon('arrow')}</button></div></section>`;
+  }
+  function station(s) {
+    const cfg=config(s);
+    const available=Object.keys(labels).filter(key=>cfg.pool.some(id=>menus[id].items.includes(key)));
+    return `<div class="shift-bar"><div><small>${s.dailyKey?'DAILY RUSH':`DAY ${num(s.day+1)}`}</small><h1>${cfg.name}</h1></div><div class="meters"><span>${icon('clock')}<b id="clock"></b></span><span>${icon('ticket')}<b id="served"></b></span><button class="round" data-act="pause" aria-label="잠시 멈추기">${icon('pause')}</button></div></div>
+    <div class="station"><section class="window"><div class="alley" role="img" aria-label="골목 창구에서 기다리는 동물 손님들"></div><div id="thanks" class="thanks" aria-live="polite"></div><div class="rail"></div><article class="order" id="order"></article><div class="next-order" id="next"></div><div class="scoreline"><span>매출 점수 <b id="points"></b></span><span>연속 주문 <b id="combo"></b></span></div></section>
+    <section class="bench"><div class="bench-heading"><h2>${icon('fire')} 버터 철판</h2><span>노릇해지면 꺼내요</span></div>
+    <div class="griddle"><canvas id="panArt" aria-hidden="true"></canvas>${[0,1].map(i=>`<button class="pan" data-act="pan" data-value="${i}"><span class="pan-label" id="pan${i}"></span></button>`).join('')}</div>
+    <div class="prep"><div class="board" id="board"></div><div class="pack"><small>포장대</small><div id="tip" aria-live="polite"></div><button class="primary" data-act="serve">포장해서 건네기 ${icon('arrow')}</button></div></div>
+    <div class="topping-head"><h2>재료통</h2><span>한 번 더 누르면 빼기</span></div><div class="bins">${available.map(k=>`<button data-act="topping" data-value="${k}">${img(k)}<span>${labels[k]}</span></button>`).join('')}${cfg.drink?`<button data-act="juice" class="juice-bin">${img('juice')}<span id="juiceText">주스 따르기</span></button>`:''}</div></section></div>`;
+  }
+  const guests=[{key:'cat',name:'미소',thanks:'첫입부터 바삭해요!'},{key:'bunny',name:'송이',thanks:'소풍 가서 먹을래요!'},{key:'pup',name:'콩이',thanks:'냄새부터 최고예요!'}];
+  function guest(id){return guests[(id-1)%guests.length];}
+  function ticket(s) {
+    const cur=s.queue[0], rec=menus[cur.menu], who=guest(cur.id), late=cur.left<config(s).patience*.4;
+    return `<div class="order-no"><span>${icon('ticket')} 주문표</span><b>NO. ${String(cur.id).padStart(3,'0')}</b></div><div class="ticket-body">${img(who.key+'-'+(late?'late':'wait'),who.name,'guest')}<div><h2>${rec.name}${cur.drink?' 세트':''}</h2><div class="order-items">${rec.items.map(k=>`<span class="req ${s.plate?.items.includes(k)?'picked':''}">${img(k)}${labels[k]}</span>`).join('')}${cur.drink?`<span class="req ${s.juice>=2.5?'picked':''}">${img('juice')}주스</span>`:''}</div></div></div><div class="patience"><i id="patience"></i></div>`;
+  }
+  const sprite={};
+  for(const key of ['bread','golden','burnt']) { const im=new Image(); im.src=`art/${key}.webp`; sprite[key]=im; }
+  function drawPan(canvas,s) {
+    const ctx=canvas.getContext('2d'), rect=canvas.getBoundingClientRect(), ratio=Math.min(window.devicePixelRatio||1,2);
+    const W=rect.width,H=rect.height;
+    if(!W||!H)return;
+    if(canvas.width!==Math.round(W*ratio)||canvas.height!==Math.round(H*ratio)){canvas.width=Math.round(W*ratio);canvas.height=Math.round(H*ratio);}
+    ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,W,H);
+    // Cast iron, seasoning marks and a rivet in each corner.
+    const metal=ctx.createLinearGradient(0,0,0,H);metal.addColorStop(0,'#4d514c');metal.addColorStop(.7,'#3b403b');metal.addColorStop(1,'#343932');ctx.fillStyle=metal;ctx.fillRect(0,0,W,H);
+    for(let i=0;i<85;i++){const x=(i*59.141)%W,y=(i*42.57)%H;ctx.fillStyle=i%2?'#ffffff0b':'#231e1c20';ctx.fillRect(x,y,3+i%8,1);}
+    for(const x of [7,W-7])for(const y of [7,H-7]){ctx.fillStyle='#a59e89';ctx.beginPath();ctx.arc(x,y,2.3,0,Math.PI*2);ctx.fill();}
+    s.pans.forEach((time,i)=>{
+      const x=W*(i+.5)/2,y=H*.40,phase=stage(s,time);
+      if(phase==='empty'){
+        ctx.strokeStyle='#bcb89c77'; ctx.lineWidth=1.6;ctx.setLineDash([5,5]);
+        ctx.beginPath();ctx.ellipse(x,y,Math.min(48,W*.14),H*.21,0,0,2*Math.PI);ctx.stroke();ctx.setLineDash([]);
+        ctx.strokeStyle='#e4d7b4';ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(x-6,y);ctx.lineTo(x+6,y);ctx.moveTo(x,y-6);ctx.lineTo(x,y+6);ctx.stroke();return;
+      }
+      const im=sprite[phase==='raw'?'bread':phase==='burnt'?'burnt':'golden'];
+      const width=Math.min(H*.80,W*.39), height=width*.83;
+      if(im.complete&&im.naturalWidth)ctx.drawImage(im,x-width/2,y-height*.48,width,height);
+      if(phase==='raw'&&sprite.golden.complete&&sprite.golden.naturalWidth){ctx.globalAlpha=Math.min(.87,time/config(s).interval);ctx.drawImage(sprite.golden,x-width/2,y-height*.48,width,height);ctx.globalAlpha=1;}
+      if(phase!=='raw'){ctx.strokeStyle=phase==='burnt'?'#bfbaa5':'#fff4c1';ctx.lineWidth=2;
+        for(let j=0;j<3;j++){const sway=Math.sin(s.elapsed*4+time*3+j)*3;const left=x-13+j*13;ctx.beginPath();ctx.moveTo(left,y-height*.3);ctx.bezierCurveTo(left-6,y-height*.45,left+sway+4,y-height*.45,left+sway,y-height*.57);ctx.stroke();}}
+      const gaugeW=Math.min(84,W*.28),gY=H*.71;ctx.fillStyle='#262a25';ctx.fillRect(x-gaugeW/2,gY,gaugeW,4);ctx.fillStyle=phase==='burnt'?'#e58a6d':phase==='raw'?'#e8be69':'#a8d584';ctx.fillRect(x-gaugeW/2,gY,gaugeW*Math.min(1,time/config(s).interval),4);
+    });
+  }
+  window.BakeryUI={home,station,ticket,drawPan,icon,img,num,guest};
+})();

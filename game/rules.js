@@ -1,0 +1,102 @@
+(() => {
+  const labels = { egg: '달걀', cheese: '치즈', ham: '햄', lettuce: '양상추', tomato: '토마토' };
+  const menus = [
+    ['해님 달걀', ['egg']], ['사르르 치즈', ['cheese']], ['햄치즈 짝꿍', ['ham', 'cheese']],
+    ['초록 정원', ['lettuce', 'egg']], ['토마토 소풍', ['tomato', 'cheese']],
+    ['든든한 아침', ['egg', 'ham', 'cheese']], ['골목 클럽', ['ham', 'lettuce', 'tomato']],
+    ['버터네 스페셜', ['egg', 'cheese', 'tomato', 'lettuce']]
+  ].map(([name, items]) => ({name, items}));
+  const days = [
+    { name: '첫 손님', detail: '달걀과 치즈로 첫 아침을 열어요.', seconds: 50, goal: 4, patience: 19, pool: [0,1], interval: 3.2, drink: 0 },
+    { name: '등굣길', detail: '철판 두 칸에 빵을 번갈아 올려요.', seconds: 55, goal: 6, patience: 15, pool: [2,0,1], interval: 3.4, drink: 0 },
+    { name: '소풍 가는 날', detail: '주스는 빵이 익는 동안 미리 따라요.', seconds: 60, goal: 7, patience: 14, pool: [3,4,2,0], interval: 3.5, drink: 3 },
+    { name: '점심 종소리', detail: '세 가지 재료를 찾는 손님이 찾아와요.', seconds: 60, goal: 8, patience: 12, pool: [5,6,3,4,2], interval: 3.6, drink: 2 },
+    { name: '골목 축제', detail: '축제의 인기 메뉴는 버터네 스페셜!', seconds: 65, goal: 10, patience: 11, pool: [7,5,6,2,4,3], interval: 3.7, drink: 2 }
+  ];
+  const daily = { ...days[4], name: '오늘의 러시', detail: '같은 날에는 같은 순서로 주문해요.', seconds: 60, goal: 10, patience: 10, pool: [7,6,5,4,3,2,1,0] };
+  const config = s => s.dailyKey ? daily : days[s.day];
+  const validSlot = (s, index) => index === 0 || index === 1;
+  function order(s) {
+    const cfg = config(s);
+    s.seed = (Math.imul(s.seed,1664525) + 1013904223) >>> 0;
+    const id = ++s.serial;
+    let index = id === 1 && !s.dailyKey ? 0 : Math.floor(s.seed / 4294967296 * cfg.pool.length);
+    if (cfg.pool[index] === s.lastMenu && cfg.pool.length > 1) index = (index + 1) % cfg.pool.length;
+    s.lastMenu = cfg.pool[index];
+    return { id, menu: s.lastMenu, drink: !!cfg.drink && (id % cfg.drink === 1), left: cfg.patience };
+  }
+  function open(day, dailyKey='', lesson=false) {
+    const s = { day, dailyKey, seed: dailyKey ? Number(dailyKey.replaceAll('-','')) : (day+1)*719,
+      serial: 0, lastMenu: -1, queue: [], pans: [null,null], plate: null, juice: -1,
+      elapsed: 0, served: 0, score: 0, bestCombo: 0, combo: 0, missed: 0, burns: 0, perfect: 0,
+      lesson: !dailyKey && day === 0 && lesson, paused: false, ended: false };
+    s.queue.push(order(s),order(s)); return s;
+  }
+  function stage(s,t) {
+    if (t === null) return 'empty';
+    const ready = config(s).interval;
+    if (t < ready) return 'raw';
+    if (t < ready + 1.6) return 'gold';
+    return t < ready + 4 ? 'cooked' : 'burnt';
+  }
+  function tick(s,dt) {
+    if (s.ended || s.paused || dt <= 0) return;
+    const cfg = config(s);
+    if (!s.lesson) dt = Math.min(dt, cfg.seconds - s.elapsed);
+    s.pans = s.pans.map(t => {
+      if (t === null) return null;
+      const next = Math.min(cfg.interval + (s.lesson ? .5 : 4), t + dt);
+      if (stage(s,next) === 'burnt' && stage(s,t) !== 'burnt') { s.burns++; s.combo = 0; }
+      return next;
+    });
+    if (s.juice >= 0) s.juice = Math.min(2.5,s.juice + dt);
+    if (s.lesson) return;
+    s.elapsed += dt;
+    s.queue[0].left -= dt;
+    if (s.queue[0].left <= 0) {
+      s.missed++; s.combo = 0; s.queue.shift(); s.queue.push(order(s)); s.plate = null;
+    }
+    if (s.elapsed >= cfg.seconds) s.ended = true;
+  }
+  function action(s,kind,value) {
+    if (s.ended || s.paused) return;
+    if (kind === 'pan' && validSlot(s,value)) {
+      const phase = stage(s,s.pans[value]);
+      if (phase === 'empty') { s.pans[value]=0; return 'place'; }
+      if (phase === 'raw') return 'wait';
+      if (phase === 'burnt') { s.pans[value]=null; return 'discard'; }
+      if (s.plate) return 'occupied';
+      s.plate={ gold: phase==='gold', items: [] }; s.pans[value]=null; return 'lift';
+    }
+    if (kind === 'topping' && Object.hasOwn(labels,value)) {
+      if (!s.plate) return 'needBread';
+      const i = s.plate.items.indexOf(value);
+      if (i >= 0) { s.plate.items.splice(i,1); return 'removed'; }
+      s.plate.items.push(value); return 'added';
+    }
+    if (kind === 'juice' && config(s).drink) {
+      if (s.juice < 0) { s.juice=0; return 'pour'; }
+      return s.juice >= 2.5 ? 'drinkReady' : 'pouring';
+    }
+    if (kind !== 'serve') return;
+    const cur = s.queue[0], recipe = menus[cur.menu];
+    if (!s.plate) return 'needBread';
+    if (s.plate.items.length !== recipe.items.length || !recipe.items.every(it => s.plate.items.includes(it))) return 'recipe';
+    if (cur.drink && s.juice < 2.5) return 'needDrink';
+    const quick = cur.left > config(s).patience * .4;
+    const gold = s.plate.gold;
+    s.served++; if (gold) s.perfect++;
+    s.combo = quick ? s.combo + 1 : 0; s.bestCombo=Math.max(s.bestCombo,s.combo);
+    s.score += 100 + recipe.items.length * 15 + (gold ? 40 : 0) + (cur.drink ? 30 : 0) + Math.min(6,s.combo)*10;
+    if (cur.drink) s.juice=-1;
+    s.plate=null; s.lesson=false; s.queue.shift(); s.queue.push(order(s));
+    return gold ? 'perfect' : 'served';
+  }
+  function stamps(s) {
+    const goal=config(s).goal;
+    if (s.served < goal) return 0;
+    if (s.served >= goal+2 && s.perfect >= Math.ceil(goal/2) && !s.burns && !s.missed) return 3;
+    return s.served >= goal+1 && s.bestCombo >= 3 ? 2 : 1;
+  }
+  window.Bakery = { labels, menus, days, daily, config, open, action, tick, stage, stamps };
+})();
