@@ -1,17 +1,22 @@
 (()=> {
   const B=Bakery,U=BakeryUI,A=BakerySound, key='butter-alley-v1';
   const screen=document.querySelector('#screen'),dialog=document.querySelector('#sheet'),content=document.querySelector('#sheetContent');
-  const empty=()=>({version:1,unlocked:0,records:[],daily:null,lessonDone:false,sound:true,shift:null});
+  const empty=()=>({version:1,unlocked:0,records:[],daily:null,lessonDone:false,sound:true,shift:null,trialRuns:{},trialBest:{}});
   let profile=empty();
   try {const old=JSON.parse(localStorage.getItem(key)); if(old?.version===1 && Array.isArray(old.records)) profile={...profile,...old};} catch {}
   const lastDay=B.days.length-1;
   const latestClear=profile.records.findLastIndex(record=>record?.stamps>0);
   profile.unlocked=Math.min(lastDay,Math.max(profile.unlocked,latestClear+1));
-  let mode='home',sel=profile.shift?.dailyKey?profile.unlocked:(profile.shift?.day??profile.unlocked),s=profile.shift,modal='',pending=null,notice='',noticeUntil=0,last=performance.now(),banked=0,saveTime=0, ticketKey='',plateKey='', recentServe=false, thankUntil=0;
+  let mode='home',sel=profile.shift?.dailyKey?profile.unlocked:(profile.shift?.day??profile.unlocked),s=profile.shift,modal='',pending=null,notice='',noticeUntil=0,last=performance.now(),banked=0,saveTime=0, ticketKey='',plateKey='', recentServe=false, departingId=0, thankUntil=0, frontKey='';
   const el=id=>document.getElementById(id);
   const today=()=>{const d=new Date(); return `${d.getFullYear()}-${U.num(d.getMonth()+1)}-${U.num(d.getDate())}`;};
   const fmt=n=>n.toLocaleString('ko-KR');
-  function save() {profile.shift=s&&!s.ended?s:null; try{localStorage.setItem(key,JSON.stringify(profile));}catch {}}
+  function save() {
+    if(s?.trial) {
+      if(s.ended) delete profile.trialRuns[s.trial];
+      else profile.trialRuns[s.trial]=s;
+    } else profile.shift=s&&!s.ended?s:null;
+    try{localStorage.setItem(key,JSON.stringify(profile));}catch {}}
   function soundIcon() {
     A.enable(profile.sound); const b=document.querySelector('[data-act=sound]');
     b.innerHTML=U.icon(profile.sound?'sound':'mute'); b.setAttribute('aria-label',profile.sound?'소리 끄기':'소리 켜기'); b.setAttribute('aria-pressed',String(profile.sound));
@@ -21,7 +26,7 @@
   function closeSheet(resume=true){if(dialog.open)dialog.close();modal='';
     if(mode==='play'&&s && resume){s.paused=false;last=performance.now();save();}}
   function sheet(type,title,body,buttons='') {
-    modal=type;if(mode==='play'&&s){s.paused=true;save();}
+    modal=type;if(mode==='play'&&s){syncTrial();s.paused=true;save();}
     content.innerHTML=`<div class="sheet-top"><h2 id="sheetTitle">${title}</h2><button data-act="close" class="round" aria-label="닫기">${U.icon('close')}</button></div>${body}${buttons?`<div class="sheet-actions">${buttons}</div>`:''}`;
     if(!dialog.open)dialog.showModal();
   }
@@ -32,20 +37,35 @@
     sheet('book','메뉴 수첩',`<div class="recipes">${B.menus.map((r,i)=>{const d=B.days.findIndex(day=>day.pool.includes(i)); const open=profile.unlocked>=d;return `<article><div class="recipe-art">${r.items.map(k=>U.img(k)).join('')}</div><div><b>${r.name}</b><small>${r.items.map(k=>B.labels[k]).join(' · ')}</small></div><em>${open?'영업 중':`${d+1}일차`}</em></article>`;}).join('')}</div>`);
   }
   function play(){
-    if(!s)return;mode='play';document.body.dataset.mode=mode; s.paused=false; notice='';recentServe=false;thankUntil=0; ticketKey='';plateKey='';banked=0;saveTime=0; last=performance.now();
+    if(!s)return;mode='play';document.body.dataset.mode=mode; s.paused=false; notice='';recentServe=false;departingId=0;thankUntil=0;frontKey=''; ticketKey='';plateKey='';banked=0;saveTime=0; last=performance.now();
     screen.innerHTML=U.station(s);window.scrollTo(0,0);draw();save();
   }
   function begin(day,dailyKey=''){
     sel=day;s=B.open(day,dailyKey,!profile.lessonDone);closeSheet(false);play();
+  }
+  function courses(){sheet('courses','세 주문 챌린지',U.courses(profile));}
+  function startCourse(key, fresh=false){
+    s=(!fresh && profile.trialRuns[key]) || B.open(0,'',false,key);
+    closeSheet(false);play();
+  }
+  function leaveTrial(){
+    save();s=profile.shift;closeSheet(false);home();
   }
   function daily(){
     const date=today(), score=profile.daily?.date===date?profile.daily.score:0;
     sheet('daily','오늘의 러시',`<div class="daily-cover">${U.img('miso')}<b>${date.replaceAll('-','.')}</b></div><p class="description">60초 동안 골목의 기본 메뉴 여덟 가지를 구워요. 오늘은 다시 도전해도 같은 주문 순서예요.</p><p class="note">오늘 내 최고 점수　${fmt(score)}점</p>`,`<button class="primary" data-act="rushStart">러시 시작 ${U.icon('arrow')}</button>`);
   }
   function replace(task){if(!s){task();return;}pending=task;sheet('replace','새 영업을 열까요?',`<p class="description">진행 중인 영업은 여기서 끝나요. 완료한 날짜와 최고 기록은 보관해요.</p>`,`<button class="soft" data-act="close">돌아가기</button><button class="primary" data-act="replace">새로 시작</button>`);}
-  function pause(){sheet('pause','잠깐 쉬어가요',`<div class="pause-art">${U.img('butter')}</div><p class="description">철판과 주문을 잠시 멈췄어요.</p>`,`<button class="soft" data-act="leave">가게로</button><button class="primary" data-act="close">이어서 굽기 ${U.icon('arrow')}</button>`);}
+  function pause(){sheet('pause','잠깐 쉬어가요',`<div class="pause-art">${U.img('butter')}</div><p class="description">철판과 주문을 잠시 멈췄어요.</p>`,`${s.trial?'<button class="soft" data-act="restartCourse">처음부터</button>':''}<button class="soft" data-act="leave">가게로</button><button class="primary" data-act="close">이어서 굽기 ${U.icon('arrow')}</button>`);}
   function finish(){
-    mode='result';document.body.dataset.mode=mode; const cfg=B.config(s),stars=B.stamps(s),success=stars>0;
+    mode='result';document.body.dataset.mode=mode;
+    if(s.trial){
+      const previous=profile.trialBest[s.trial],total=s.splits.at(-1);
+      if(!previous || total<previous.total) profile.trialBest[s.trial]={total,splits:[...s.splits]};
+      save(); A.play('end');
+      screen.innerHTML=U.trialReceipt(s,previous,profile.trialBest[s.trial]);window.scrollTo(0,0);return;
+    }
+    const cfg=B.config(s),stars=B.stamps(s),success=stars>0;
     if(s.dailyKey){const old=profile.daily;profile.daily={date:s.dailyKey,score:Math.max(s.score,old?.date===s.dailyKey?old.score:0)};}
     else{const prev=profile.records[s.day];profile.records[s.day]={stamps:Math.max(prev?.stamps||0,stars),score:Math.max(prev?.score||0,s.score)};if(success)profile.unlocked=Math.max(profile.unlocked,Math.min(lastDay,s.day+1));}
     save(); A.play('end');
@@ -60,13 +80,15 @@
   function tell(msg,seconds=1.7){notice=msg;noticeUntil=performance.now()+seconds*1000;}
   function act(kind,value){
     if(!s||mode!=='play'||s.paused)return;
-    const guest=U.guest(s.queue[0].id);
+    syncTrial();
+    const servedId=s.queue[0].id;
     const res=B.action(s,kind,value);if(!res)return;
     if(feedback[res])tell(feedback[res]);else notice='';
-    if(res==='perfect'||res==='served'){profile.lessonDone=true; recentServe=true;thankUntil=performance.now()+1450;
-      el('thanks').innerHTML=U.img(guest.key+'-happy')+'<span>'+guest.thanks+'</span>';setTimeout(()=>{recentServe=false;},550); if(navigator.vibrate)navigator.vibrate(22);}
+    if(res==='perfect'||res==='served'){if(!s.trial)profile.lessonDone=true; recentServe=true;departingId=servedId;thankUntil=performance.now()+1450;
+      setTimeout(()=>{recentServe=false;},550); if(navigator.vibrate)navigator.vibrate(22);}
     if(['recipe','needDrink','occupied'].includes(res)) {A.play('warning');const card=el('order');card.classList.remove('nudge');void card.offsetWidth;card.classList.add('nudge');}
     else A.play(res);
+    if(s.ended){finish();return;}
     draw();save();
   }
   function tick(dt){
@@ -83,16 +105,32 @@
   function draw(){
     if(mode!=='play')return;
     const cfg=B.config(s),cur=s.queue[0],items=s.plate?.items||[];
-    const first=B.isPacking(cur), patience=B.patience(s,cur);
-    el('thanks').classList.toggle('show',performance.now()<thankUntil);
-    const tk=[cur.id,!!cur.packed,...items,s.juice>=2.5,cur.left<patience*.4].join('.');
-    if(tk!==ticketKey){
-      el('order').innerHTML=U.ticket(s);const n=s.queue[1];
-      el('next').innerHTML=`<span>다음 주문</span><b>${n.second!==undefined?'토스트 두 장':B.menus[n.menu].name}${n.drink?' + 주스':''}</b>`;ticketKey=tk;
+    const first=B.isPacking(cur), patience=s.trial?0:B.patience(s,cur);
+    const late=!s.trial && !s.lesson && cur.left<patience*.4;
+    const thanking=!late && cur.id===departingId+1 && performance.now()<thankUntil;
+    const guest=U.guest(thanking?departingId:cur.id), mood=thanking?'happy':late?'late':'wait';
+    const face=guest.key+'-'+mood;
+    if(face!==frontKey){
+      el('queueFront').innerHTML=U.img(face,guest.name);
+      el('queueFront').dataset.mood=mood;
+      el('queueSpeech').textContent=thanking?guest.thanks:late?guest.hurry:'';
+      frontKey=face;
     }
-    el('patience').style.width=`${Math.max(0,cur.left/patience*100)}%`;
-    el('patience').className=cur.left<patience*.4?'low':'';
-    el('clock').textContent=`${Math.ceil(cfg.seconds-s.elapsed)}초`;el('served').textContent=`${s.served}/${cfg.goal}`;el('points').textContent=fmt(s.score);el('combo').textContent=`×${s.combo}`;
+    const tk=[cur.id,!!cur.packed,...items,s.juice>=2.5,late].join('.');
+    if(tk!==ticketKey){
+      el('order').innerHTML=U.ticket(s,late);const n=s.queue[1];
+      el('next').innerHTML=n?`<span>다음 주문</span><b>${n.second!==undefined?'토스트 두 장':B.menus[n.menu].name}${n.drink?' + 주스':''}</b>`:'<b>마지막 주문</b>';ticketKey=tk;
+    }
+    el('served').textContent=`${s.served}/${cfg.goal}`;
+    if(s.trial){
+      const best=profile.trialBest[s.trial];
+      el('clock').textContent=U.seconds(Math.round(s.elapsed*10));
+      el('pace').textContent=best && s.served ? '직전 배달 · '+U.pace(s.splits[s.served-1]-best.splits[s.served-1]) : best ? '내 최고 '+U.seconds(best.total) : '첫 기록 도전';
+    } else {
+      el('patience').style.width=`${Math.max(0,cur.left/patience*100)}%`;
+      el('patience').className=late?'low':'';
+      el('clock').textContent=`${Math.ceil(cfg.seconds-s.elapsed)}초`;el('points').textContent=fmt(s.score);el('combo').textContent=`×${s.combo}`;
+    }
     const phases=s.pans.map(t=>B.stage(s,t));
     const captions={empty:'＋ 빵 올리기',raw:'굽는 중',gold:'딱 좋아! 꺼내기',cooked:'어서 꺼내기',burnt:'탄 빵 치우기'};
     phases.forEach((p,i)=>{const label=el('pan'+i); label.textContent=captions[p];label.dataset.phase=p;label.parentNode.setAttribute('aria-label',`${i+1}번 철판 ${captions[p]}`);});
@@ -115,10 +153,15 @@
     else if(phases.includes('raw'))hint='빵이 익는 동안 다음 주문을 봐요.';
     if(first&&s.plate&&complete)hint='첫 장을 포장하고 다음 장을 준비해요.';
     if(s.lesson&&!s.plate&&!phases.includes('raw')&&!phases.includes('gold'))hint='첫 주문은 연습이에요. 빵을 올려요.';
+    if(s.trial && !s.started)hint=cfg.drink?'빵이나 주스를 누르면 기록 시작!':'빵을 올리면 기록 시작!';
     const text=notice && performance.now()<noticeUntil?notice:hint;
     if(el('tip').textContent!==text)el('tip').textContent=text;
   }
-  function frame(now){const dt=Math.min(.15,Math.max(0,(now-last)/1000));last=now;
+  function syncTrial(){
+    if(mode!=='play'||!s?.trial||s.paused||s.ended)return;
+    const now=performance.now();tick(Math.max(0,(now-last)/1000));last=now;
+  }
+  function frame(now){const delta=Math.max(0,(now-last)/1000),dt=s?.trial?delta:Math.min(.15,delta);last=Math.max(last,now);
     if(mode==='play'&&!s.paused){tick(dt);banked+=dt;if(banked>=1/15){draw();banked=0;}}requestAnimationFrame(frame);}
   document.addEventListener('click',e=>{
     const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const action=b.dataset.act,v=b.dataset.value;
@@ -128,11 +171,16 @@
       case 'book':book();break;case 'help':help();break;
       case 'start': if(s)play();else begin(sel);break;
       case 'day':if(Number(v)!==sel||s){replace(()=>{s=null;sel=Number(v);save();closeSheet(false);home();});} break;
+      case 'trials':courses();break;
+      case 'course':startCourse(v);break;
+      case 'trialRetry':startCourse(s.trial,true);break;
+      case 'restartCourse':sheet('restart','이 코스를 처음부터 할까요?','<p class="description">지금까지 건넨 주문과 이번 시간이 초기화돼요.</p>','<button class="soft" data-act="close">이어서 굽기</button><button class="primary" data-act="trialRetry">처음부터</button>');break;
+      case 'otherCourses':leaveTrial();courses();break;
       case 'daily':daily();break;case 'rushStart':replace(()=>begin(4,today()));break;
       case 'replace':{const go=pending;pending=null;go?.();break;}
       case 'pause':pause();break;case 'close':closeSheet();break;
-      case 'leave':closeSheet(false);if(s.dailyKey)sel=profile.unlocked;save();home();break;
-      case 'lobby':sel=s.dailyKey?profile.unlocked:Math.min(profile.unlocked,s.day+(B.stamps(s)>0?1:0));s=null;save();home();break;
+      case 'leave':if(s.trial){leaveTrial();break;}closeSheet(false);if(s.dailyKey)sel=profile.unlocked;save();home();break;
+      case 'lobby':if(s.trial){leaveTrial();break;}sel=s.dailyKey?profile.unlocked:Math.min(profile.unlocked,s.day+(B.stamps(s)>0?1:0));s=null;save();home();break;
       case 'retry':begin(s.day,s.dailyKey);break;case 'nextDay':begin(s.day+1);break;
       case 'pan':act(action,Number(v));break;case 'topping':case 'juice':case 'serve':act(action,v);break;
     }
@@ -144,7 +192,7 @@
   dialog.addEventListener('cancel',e=>{e.preventDefault();closeSheet();});
   function interrupt(){if(mode==='play'&&!dialog.open)pause();}
   document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt();});
-  window.addEventListener('pagehide',()=>{if(mode==='play'){s.paused=true;save();}});
+  window.addEventListener('pagehide',()=>{if(mode==='play'){syncTrial();s.paused=true;save();}});
   window.addEventListener('pageshow',()=>{if(mode==='play'&&s.paused&&!dialog.open)pause();});
   window.butterPause=interrupt;
   window.butterBack=()=>{if(dialog.open){closeSheet();return true;}if(mode==='play'){pause();return true;}if(mode==='result'){document.querySelector('[data-act=lobby]').click();return true;}return false;};
@@ -155,9 +203,12 @@
     if(e.key==='1'||e.key==='2')act('pan',Number(e.key)-1);
     if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();act('serve');}
   });
-  window.render_game_to_text=()=>JSON.stringify({mode,modal,day:sel+1,coordinates:'화면 왼쪽 위 원점, 오른쪽 +x 아래 +y',unlocked:profile.unlocked+1,...(s?{state:s,grill:s.pans.map(t=>B.stage(s,t)),current:B.menus[B.activeMenu(s.queue[0])],next:B.menus[s.queue[1].menu]}:{})});
+  window.render_game_to_text=()=>JSON.stringify({mode,modal,day:sel+1,...(mode==='play'?{counter:{name:el('queueFront').firstElementChild?.alt,mood:el('queueFront').dataset.mood,speech:el('queueSpeech').textContent}}:{}),coordinates:'화면 왼쪽 위 원점, 오른쪽 +x 아래 +y',unlocked:profile.unlocked+1,...(s?{state:s,grill:s.pans.map(t=>B.stage(s,t)),current:s.queue[0]?B.menus[B.activeMenu(s.queue[0])]:null,next:s.queue[1]?B.menus[s.queue[1].menu]:null}:{})});
   window.advanceTime=ms=>{for(let t=0;t<ms && mode==='play';t+=50)tick(Math.min(50,ms-t)/1000);draw();last=performance.now();};
   window.addEventListener('resize',draw);
   if(s)s.paused=true;save();home();requestAnimationFrame(frame);
-  if('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !location.hostname.endsWith('androidplatform.net'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+  if('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !location.hostname.endsWith('androidplatform.net')){
+    const cacheGame=()=>navigator.serviceWorker.register('sw.js').catch(()=>{});
+    if(navigator.onLine)cacheGame();else window.addEventListener('online',cacheGame,{once:true});
+  }
 })();

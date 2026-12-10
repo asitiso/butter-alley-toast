@@ -100,3 +100,40 @@ test('an abandoned two-toast ticket loses its packed toast and pays nothing',()=
   assert.equal(s.perfect,0);
   assert.equal(s.score,0);
 });
+
+test('each time trial starts on the first useful input, allows pauses and retains its order',()=>{
+  const s=B.open(0,'',false,'picnic');
+  const tickets=JSON.stringify(s.queue);
+  B.action(s,'topping','egg'); B.action(s,'serve'); step(s,20);
+  assert.equal(s.elapsed,0);
+  B.action(s,'juice'); step(s,1); s.paused=true;
+  const paused=JSON.stringify(s); step(s,25); assert.equal(JSON.stringify(s),paused);
+  s.paused=false; B.action(s,'pan',0); step(s,90);
+  assert.ok(s.elapsed>90); assert.equal(s.burns,1); assert.equal(s.missed,0);
+  assert.equal(JSON.stringify(s.queue),tickets);
+  assert.equal(JSON.stringify(B.open(0,'',false,'picnic').queue),tickets);
+});
+
+test('every course ends on its third full delivery and records cumulative tenths',()=>{
+  for(const key of Object.keys(B.trials)){
+    let s=B.open(0,'',false,key);
+    for(let n=0;n<3;n++){
+      const t=s.queue[0];
+      B.action(s,'pan',0); step(s,1);
+      if(t.second!==undefined){
+        assert.equal(toast(s,t.menu),'packed'); assert.equal(s.splits.length,n);
+        s=JSON.parse(JSON.stringify(s));
+      }
+      if(t.drink){
+        assert.equal(toast(s,B.activeMenu(s.queue[0])),'needDrink');
+        B.action(s,'juice'); step(s,3);
+      }
+      assert.equal(toast(s,B.activeMenu(s.queue[0])),'perfect');
+      assert.equal(s.served,n+1); assert.equal(s.splits[n],Math.round(s.elapsed*10));
+      assert.equal(s.ended,n===2);
+    }
+    assert.equal(s.queue.length,0);
+    const final=JSON.stringify(s);step(s,5);B.action(s,'serve');assert.equal(JSON.stringify(s),final);
+    assert.ok(s.splits[0]<s.splits[1] && s.splits[1]<s.splits[2]);
+  }
+});

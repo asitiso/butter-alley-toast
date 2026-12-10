@@ -32,10 +32,10 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
     await tap('book');assert.equal(await page.locator('.recipes article').count(),10);await tap('close');
     await tap('help');await tap('close');await tap('sound');assert.equal(await page.locator('[data-act=sound]').getAttribute('aria-pressed'),'false');
     await tap('start');await tap('pan',0);await advance(12000);
-    let st=await state();assert.equal(st.state.elapsed,0);assert.equal(st.grill[0],'gold');
+    let st=await state();assert.equal(st.state.elapsed,0);assert.equal(st.grill[0],'gold');assert.equal(st.counter.mood,'wait');
     await tap('pan',0);await tap('topping','cheese');await tap('serve');assert.equal((await state()).state.served,0);
     await tap('topping','cheese');await tap('topping','egg');await shot('lesson');await tap('serve');
-    assert.equal((await state()).state.served,1);
+    assert.equal((await state()).state.served,1);assert.equal((await state()).counter.mood,'happy');
     await tap('pan',0);await tap('pan',1);await advance(3400);await tap('pan',0);
     st=await state();assert.ok(st.state.plate);assert.ok(['gold','cooked'].includes(st.grill[1]));
     await tap('pan',1);assert.notEqual((await state()).grill[1],'empty');
@@ -59,6 +59,14 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
     await tap('pan',0);assert.equal((await state()).grill[0],'empty');
     await advance(60000);assert.ok((await state()).state.missed>0);
     await tap('retry');assert.deepEqual((await state()).state.queue.map(o=>o.menu),opening);
+    await advance(6500);
+    const impatient=(await state()).counter;
+    assert.deepEqual(impatient,{name:'유진',mood:'late',speech:'빨리 부탁해요!'});
+    await page.locator('#queueFront img').evaluate(img=>img.decode());
+    assert.ok((await page.locator('#queueFront img').getAttribute('src')).endsWith('commuter-late.webp'));
+    await shot('queue-hurry');
+    await advance(4000);
+    assert.deepEqual((await state()).counter,{name:'영수',mood:'wait',speech:''});
     await tap('pause');await tap('leave');await tap('day',0);await tap('replace');
     await tap('start');await advance(55000);assert.equal((await state()).mode,'result');assert.equal((await state()).state.served,0);
     await tap('lobby');await page.reload();assert.equal((await state()).unlocked,6);
@@ -112,8 +120,8 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
     };
     const original=(await state()).state.queue[0];
     assert.notEqual(original.second,undefined);
-    assert.ok((await page.locator('.alley').evaluate(e=>getComputedStyle(e).backgroundImage)).includes('evening.webp'));
-    assert.ok(await page.evaluate(async()=>{const img=new Image();img.src='art/evening.webp';await img.decode();return img.naturalWidth>0;}));
+    assert.ok((await page.locator('.alley').evaluate(e=>getComputedStyle(e).backgroundImage)).includes('queue-evening.webp'));
+    assert.ok(await page.evaluate(async()=>{const img=new Image();img.src='art/queue-evening.webp';await img.decode();return img.naturalWidth>0;}));
     const hasVisibleBins=()=>page.evaluate(()=>{
       window.scrollTo(0,0);
       return document.querySelector('.bins').getBoundingClientRect().bottom<=innerHeight;
