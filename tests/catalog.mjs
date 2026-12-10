@@ -52,8 +52,13 @@ for(const [name,engine] of Object.entries({chromium,webkit})){
     await page.reload();await tap('start');assert.equal((await state()).state.served,8);
     assert.equal(await page.locator('.pair-step').innerText(),'2 / 2');
     const cook=async()=>{
-      await tap('pan',0);await advance(3750);await tap('pan',0);
-      for(const item of (await state()).current.items)await tap('topping',item);
+      const st=await state(), modern=st.state.pans.length===4;
+      await tap('pan',0);
+      if(modern){await tap('pan',2);await tap('pan',1);}
+      await advance(3750);await tap('pan',0);
+      if(modern)await tap('pan',2);
+      for(const item of st.current.items)if(!modern||item!=='cornEgg')await tap('topping',item);
+      if(modern)await tap('pan',1);
     };
     await tap('juice');await cook();await tap('serve');
     assert.equal((await state()).state.pairsServed,2);await advance(80000);

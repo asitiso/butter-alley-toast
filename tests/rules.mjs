@@ -20,10 +20,14 @@ function oldShift(day) {
 }
 function step(s,t) { while(t>0&&!s.ended){const dt=Math.min(.05,t);B.tick(s,dt);t-=dt;} }
 test('first order waits for the learner and exact toppings',()=>{
-  const s=B.open(0,'',true);B.action(s,'pan',1);step(s,60);
+  const s=B.open(0,'',true);for(const i of [0,1,2])B.action(s,'pan',i);step(s,60);
   assert.equal(s.elapsed,0);assert.equal(B.stage(s,s.pans[1]),'gold');
   B.action(s,'pan',1);B.action(s,'topping','cheese');assert.equal(B.action(s,'serve'),'recipe');
-  for(const k of B.menus[s.queue[0].menu].items.filter(k=>k!=='cheese'))B.action(s,'topping',k);
+  assert.equal(B.action(s,'topping','cornEgg'),'grillEgg');
+  assert.equal(B.action(s,'pan',0),'fillFirst');
+  assert.equal(B.action(s,'pan',2),'eggAdded');
+  for(const k of B.menus[s.queue[0].menu].items.filter(k=>k!=='cheese'&&!B.isEgg(k)))B.action(s,'topping',k);
+  assert.equal(B.action(s,'serve'),'needLid');assert.equal(B.action(s,'pan',0),'covered');
   assert.equal(B.action(s,'serve'),'perfect');assert.equal(s.score,195);
   assert.equal(B.action(s,'serve'),'needBread');step(s,1);assert.ok(s.elapsed>.99);
 });
@@ -31,6 +35,21 @@ test('an early lift does not consume the bread and burnt toast counts once',()=>
   const s=B.open(1);B.action(s,'pan',0);assert.equal(B.action(s,'pan',0),'wait');
   step(s,9);step(s,1);assert.equal(s.burns,1);assert.equal(B.action(s,'pan',0),'discard');
   assert.equal(s.pans[0],null);
+});
+test('both egg burners cook independently and a covered sandwich survives a reload',()=>{
+  const s=B.open(7), cur=s.queue[0];
+  cur.menu=B.menus.findIndex(menu=>menu.name==='계란후라이 햄치즈');
+  for(const i of [0,1,2,3])assert.equal(B.action(s,'pan',i),'place');
+  assert.equal(B.action(s,'pan',3),'wait');step(s,3.7);
+  assert.equal(B.action(s,'pan',3),'needBase');
+  B.action(s,'pan',0);B.action(s,'pan',3);
+  assert.equal(s.pans[3],null);assert.notEqual(s.pans[2],null);
+  assert.equal(B.action(s,'pan',1),'fillFirst');
+  B.action(s,'pan',2);B.action(s,'topping','ham');B.action(s,'topping','cheese');
+  assert.equal(B.action(s,'serve'),'needLid');assert.equal(B.action(s,'pan',1),'covered');
+  const resumed=JSON.parse(JSON.stringify(s));
+  assert.equal(B.action(resumed,'topping','ham'),'alreadyCovered');
+  assert.equal(B.action(resumed,'serve'),'perfect');assert.equal(resumed.served,1);
 });
 test('an unfinished drink blocks dispatch but preserves the sandwich',()=>{
   const s=oldShift(2);assert.ok(s.queue[0].drink);B.action(s,'pan',0);step(s,3.7);B.action(s,'pan',0);
@@ -73,7 +92,8 @@ test('the same festival orders reward advance prep on two burners',()=>{
 });
 
 function toast(s, menu, gold=true) {
-  s.plate={gold,items:[...B.menus[menu].items]};
+  s.plate={gold,items:[...B.filling(s,B.menus[menu])]};
+  if(s.pans.length===4)s.plate.covered=true;
   return B.action(s,'serve');
 }
 
@@ -156,12 +176,15 @@ test('each of the 30 stages adds dishes, raises the required pace and keeps earl
   assert.equal(B.days.length,30);
   const all=new Set();
   for(const [day,cfg] of B.days.entries()){
+    assert.equal(cfg.goal,day+5);
     assert.ok(cfg.additions.length>0);
     for(const id of cfg.additions){assert.ok(!all.has(id));all.add(id);assert.equal(B.menus[id].level,day+1);}
     assert.deepEqual(new Set(cfg.pool),all);
-    if(day){const prev=B.days[day-1];assert.ok(cfg.goal>=prev.goal && cfg.patience<prev.patience && cfg.seconds/cfg.goal<prev.seconds/prev.goal);}
+    if(day){const prev=B.days[day-1];assert.ok(cfg.seconds>prev.seconds && cfg.patience<prev.patience && cfg.seconds/cfg.goal<prev.seconds/prev.goal);}
   }
   assert.equal(B.days[0].pool.length,2);
+  assert.equal(B.days[0].seconds,75);
+  assert.equal(B.days[29].seconds,293);
   assert.deepEqual(all,new Set(B.catalogIds));assert.equal(all.size,67);
 });
 function prepare(s,cost){
@@ -169,12 +192,20 @@ function prepare(s,cost){
   const touch=(kind,value)=>{B.action(s,kind,value);step(s,cost);};
   if(rec.portion){touch('portion',rec.base);}
   else{
+    const modern=s.pans.length===4, items=B.filling(s,rec);
+    const eggs=modern?items.filter(B.isEgg):[];
     touch('pan',0);
+    if(modern){for(const [i] of eggs.entries())touch('pan',2+i);touch('pan',1);}
     if(cur.drink && s.juice<0)touch('juice');
     if(rec.side)touch('side');
     while(!s.ended && B.stage(s,s.pans[0])==='raw')step(s,.05);
     touch('pan',0);
-    for(const key of rec.items)touch('topping',key);
+    for(const [i] of eggs.entries()){
+      while(!s.ended && B.stage(s,s.pans[2+i])==='raw')step(s,.05);
+      touch('pan',2+i);
+    }
+    for(const key of items)if(!modern||!B.isEgg(key))touch('topping',key);
+    if(modern){while(!s.ended && B.stage(s,s.pans[1])==='raw')step(s,.05);touch('pan',1);}
   }
   touch('serve');
 }
@@ -184,6 +215,7 @@ test('all stages can be cleared with timed controls over different order sequenc
     const s=B.open(day,'',false,'',seed*39827);
     const cfg=B.config(s), opening=new Set();
     while(!s.ended){
+      assert.equal(s.queue.length,Math.min(cfg.lineSize,cfg.goal-s.served));
       const t=s.queue[0],id=B.activeMenu(t);
       assert.ok(cfg.pool.includes(id));cooked.add(id);
       if(t.id<=2*cfg.additions.length-1)opening.add(t.menu);
@@ -191,9 +223,27 @@ test('all stages can be cleared with timed controls over different order sequenc
     }
     for(const id of cfg.additions)assert.ok(opening.has(id),'opening order on stage '+cfg.level);
     assert.equal(s.served,cfg.goal,'stage '+cfg.level+' seed '+seed);
+    assert.equal(s.queue.length,0);
     assert.equal(s.missed,0);assert.ok(B.stamps(s)>0);
   }
   assert.deepEqual(cooked,new Set(B.catalogIds));
+});
+test('a 1.5.0 shift finishes on its saved terms and the next shift uses the larger goal',()=>{
+  const s=JSON.parse(JSON.stringify(B.open(0,'',false,'',421)));
+  delete s.campaignVersion;s.pans=[null,null];
+  assert.equal(B.config(s).goal,3);assert.equal(B.config(s).seconds,45);
+  for(let i=0;i<3;i++){assert.equal(s.ended,false);prepare(s,.3);}
+  assert.ok(s.ended);assert.equal(s.served,3);assert.ok(B.stamps(s)>0);
+  assert.equal(B.config(B.open(1)).goal,6);
+});
+test('a late departure on the last order leaves one replacement to serve',()=>{
+  const s=B.open(0);
+  while(s.served<B.config(s).goal-1)prepare(s,.3);
+  const last=s.queue[0].id;
+  step(s,s.queue[0].left+.1);
+  assert.equal(s.missed,1);assert.equal(s.served,4);
+  assert.equal(s.queue.length,1);assert.equal(s.queue[0].id,last+1);
+  prepare(s,.3);assert.equal(s.served,5);assert.equal(s.ended,true);
 });
 test('saving mid-stage restores the same upcoming orders and timeouts fail the goal',()=>{
   const s=B.open(29,'',false,'',1234);

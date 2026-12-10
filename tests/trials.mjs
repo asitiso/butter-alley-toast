@@ -22,8 +22,9 @@ for(const [name,engine] of Object.entries({chromium,webkit})){
     };
     const playToast=async()=>{
       const {current}=await state();
-      await tap('pan','0');await advance(3700);await tap('pan','0');
-      for(const item of current.items)await tap('topping',item);
+      await tap('pan','0');await tap('pan','2');await tap('pan','1');await advance(3700);await tap('pan','0');await tap('pan','2');
+      for(const item of current.items.filter(k=>k!=='egg'))await tap('topping',item);
+      await tap('pan','1');
       await tap('serve');
     };
     const complete=async()=>{

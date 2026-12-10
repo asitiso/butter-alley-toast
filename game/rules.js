@@ -30,13 +30,19 @@
     '따끈한 수프','두 장 포장','제로 음료','오후 카페','과일잼 가게',
     '매콤한 세트','딥치즈 세트','베이글 장터','브리오슈 축제','골목 총출동'
   ];
-  const days=stageNames.map((name,index)=>{
+  // Shifts saved in 1.5.0 finish with the goal and deadline shown when they opened.
+  const previousCampaignDays=stageNames.map((name,index)=>{
     const level=index+1, goal=3+Math.floor(index*11/29);
     const pool=catalogIds.filter(id=>menus[id].level<=level);
     const additions=pool.filter(id=>menus[id].level===level);
     const pantry=Object.keys(labels).filter(key=>pool.some(id=>!menus[id].portion&&menus[id].items.includes(key)));
     return {name,level,pool,additions,pantry,goal,seconds:Math.round(goal*(15-index*.3)),
       patience:26-index*.52,interval:3.2,pair:level>=22};
+  });
+  const days=previousCampaignDays.map((stage,index)=>{
+    const goal=stage.level+4;
+    return {...stage, goal, seconds:Math.round(goal*(15-index*.22)),
+      lineSize:Math.min(5,2+Math.floor(index/6))};
   });
   const daily = { ...legacyDays[4], name: '오늘의 러시', detail: '같은 날에는 같은 순서로 주문해요.', seconds: 60, goal: 10, patience: 10, pool: [7,6,5,4,3,2,1,0] };
   const trials = {
@@ -50,10 +56,20 @@
     course.drink = course.tickets.some(t => t.drink);
     course.pair = course.tickets.some(t => t.second !== undefined);
   }
-  const config = s => s.trial ? trials[s.trial] : s.dailyKey ? daily : (s.campaign ? days : legacyDays)[s.day];
+  function config(s) {
+    if(s.trial)return trials[s.trial];
+    if(s.dailyKey)return daily;
+    if(!s.campaign)return legacyDays[s.day];
+    return (s.campaignVersion===2 ? days : previousCampaignDays)[s.day];
+  }
   const isPacking = order => order.second !== undefined && !order.packed;
   const activeMenu = order => order.packed ? order.second : order.menu;
   const matches = (items, recipe) => items.length === recipe.length && recipe.every(item => items.includes(item));
+  const isEgg = key => key==='egg' || key==='cornEgg' || key==='scramble';
+  function filling(s,recipe) {
+    if((s?.pans.length??4)===4 && !recipe.portion && !recipe.items.some(isEgg))return ['egg',...recipe.items];
+    return recipe.items;
+  }
   function random(s) {
     s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0;
     return s.seed/4294967296;
@@ -109,16 +125,19 @@
   }
   function open(day, dailyKey='', lesson=false, trial='', seed=Math.floor(Math.random()*4294967296)) {
     const s = { day, dailyKey, seed: dailyKey ? Number(dailyKey.replaceAll('-','')) : (day+1)*719,
-      serial: 0, lastMenu: -1, queue: [], pans: [null,null], plate: null, juice: -1,
+      serial: 0, lastMenu: -1, queue: [], pans: [null,null,null,null], plate: null, juice: -1,
       elapsed: 0, served: 0, score: 0, bestCombo: 0, combo: 0, missed: 0, burns: 0, perfect: 0, pairsServed: 0,
       lesson: !trial && !dailyKey && day === 0 && lesson, paused: false, ended: false };
-    if (!trial && !dailyKey){s.campaign=true;s.deck=[];s.seed=seed>>>0;}
+    if (!trial && !dailyKey){s.campaign=true;s.campaignVersion=2;s.deck=[];s.seed=seed>>>0;}
     if (trial) {
       s.trial = trial;
       s.started = false;
       s.splits = [];
       s.queue = trials[trial].tickets.map((ticket,index) => ({id:index+1, ...ticket}));
-    } else s.queue.push(order(s),order(s));
+    } else {
+      const count=config(s).lineSize ?? 2;
+      for(let i=0;i<count;i++)s.queue.push(order(s));
+    }
     return s;
   }
   function stage(s,t) {
@@ -158,17 +177,31 @@
       s.plate={gold:false,items:[value]};return 'portioned';
     }
     if (kind==='side' && recipe.side) {cur.sideReady=true;return 'sideReady';}
-    if (kind === 'pan' && (value === 0 || value === 1)) {
+    if (kind === 'pan' && Number.isInteger(value) && value>=0 && value<s.pans.length) {
       if (recipe.portion) return;
       const phase = stage(s,s.pans[value]);
       if (phase === 'empty') { if (s.trial) s.started=true; s.pans[value]=0; return 'place'; }
       if (phase === 'raw') return 'wait';
       if (phase === 'burnt') { s.pans[value]=null; return 'discard'; }
-      if (s.plate) return 'occupied';
+      if (value>=2) {
+        if(!s.plate)return 'needBase';
+        const missing=filling(s,recipe).find(key=>isEgg(key) && !s.plate.items.includes(key));
+        if(!missing || s.plate.covered)return 'eggReady';
+        s.plate.items.push(missing);s.pans[value]=null;
+        return 'eggAdded';
+      }
+      if (s.plate) {
+        if(s.pans.length===2 || s.plate.covered)return 'occupied';
+        if(!matches(s.plate.items,filling(s,recipe)))return 'fillFirst';
+        s.plate.covered=true;s.plate.gold=s.plate.gold && phase==='gold';s.pans[value]=null;
+        return 'covered';
+      }
       s.plate={ gold: phase==='gold', items: [] }; s.pans[value]=null; return 'lift';
     }
     if (kind === 'topping' && !recipe.portion && Object.hasOwn(labels,value)) {
       if (!s.plate) return 'needBread';
+      if (s.plate.covered) return 'alreadyCovered';
+      if (s.pans.length===4 && isEgg(value)) return 'grillEgg';
       const i = s.plate.items.indexOf(value);
       if (i >= 0) { s.plate.items.splice(i,1); return 'removed'; }
       s.plate.items.push(value); return 'added';
@@ -179,7 +212,8 @@
     }
     if (kind !== 'serve') return;
     if (!s.plate) return recipe.portion?'needPortion':'needBread';
-    if (!matches(s.plate.items, recipe.items)) return 'recipe';
+    if (!matches(s.plate.items, filling(s,recipe))) return 'recipe';
+    if (s.pans.length===4 && !recipe.portion && !s.plate.covered) return 'needLid';
     if (isPacking(cur)) {
       cur.packed = { gold: s.plate.gold };
       s.plate = null;
@@ -202,8 +236,11 @@
     if (s.trial) {
       s.splits.push(Math.round(s.elapsed*10));
       s.ended = s.queue.length === 0;
-    } else if(s.campaign && s.served>=config(s).goal){s.ended=true;}
-    else s.queue.push(order(s));
+    } else {
+      const cfg=config(s);
+      if(s.campaign && s.served>=cfg.goal)s.ended=true;
+      else if(!cfg.lineSize || s.queue.length<cfg.goal-s.served)s.queue.push(order(s));
+    }
     return gold ? 'perfect' : 'served';
   }
   const patience = (s, ticket) => config(s).patience + (ticket.second !== undefined ? 4 : 0) + (s.campaign && menus[ticket.menu].side ? 2 : 0);
@@ -217,5 +254,5 @@
     if (s.served >= goal+2 && s.perfect >= Math.ceil(goal/2) && !s.burns && !s.missed) return 3;
     return s.served >= goal+1 && s.bestCombo >= 3 ? 2 : 1;
   }
-  window.Bakery = { catalogIds, labels, menus, days, daily, trials, config, open, action, tick, stage, stamps, isPacking, activeMenu, matches, patience };
+  window.Bakery = { catalogIds, labels, menus, days, daily, trials, config, open, action, tick, stage, stamps, isPacking, activeMenu, matches, patience, filling, isEgg };
 })();

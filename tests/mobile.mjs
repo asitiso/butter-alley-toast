@@ -19,13 +19,14 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
       await page.evaluate(()=>Promise.all([...document.images].map(image=>image.decode())));
       return page.screenshot({path:path.join(out,name+'-'+label+'.png')});
     };
-    const deliver=async(slot=0)=>{
+    const egg=k=>['egg','cornEgg','scramble'].includes(k);
+    const deliver=async()=>{
       let st=await state(),s=st.state;
       if(s.queue[0].drink && s.juice<0)await tap('juice');
-      if(st.grill[slot]==='empty')await tap('pan',slot);
-      if(st.grill[slot]==='empty'||st.grill[slot]==='raw')await advance(3750);
-      await tap('pan',slot);
-      for(const it of st.current.items)await tap('topping',it);
+      await tap('pan',0);await tap('pan',2);await tap('pan',1);
+      await advance(3750);await tap('pan',0);await tap('pan',2);
+      for(const it of st.current.items.filter(k=>!egg(k)))await tap('topping',it);
+      await tap('pan',1);
       if(s.queue[0].drink && (await state()).state.juice<2.5)await advance(2600);
       await tap('serve');
       assert.equal((await state()).state.served,s.served+1);
@@ -34,36 +35,47 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
     assert.equal(await page.locator('.stage-grid button:disabled').count(),29);
     await tap('book');assert.equal(await page.locator('.menu-board [data-act=recipe]').count(),67);await tap('close');
     await tap('help');await tap('close');await tap('sound');assert.equal(await page.locator('[data-act=sound]').getAttribute('aria-pressed'),'false');
-    await tap('start');await tap('pan',0);await advance(12000);
-    let st=await state();assert.equal(st.state.elapsed,0);assert.equal(st.grill[0],'gold');assert.equal(st.counter.mood,'wait'); assert.deepEqual(st.waitingLine.map(person=>person.id),[1,2,3,4,5]);
+    await tap('start');assert.equal(await page.locator('.griddle .pan').count(),4);
+    await tap('pan',0);await tap('pan',1);await tap('pan',3);await advance(12000);await shot('four-grill');
+    let st=await state();assert.equal(st.state.elapsed,0);assert.equal(st.grill[0],'gold');assert.equal(st.counter.mood,'wait'); assert.deepEqual(st.waitingLine.map(person=>person.id),[1,2]);
+    assert.equal(await page.locator('#clock').innerText(),'1:15');
     await tap('pan',0);await tap('topping','cheese');await tap('serve');assert.equal((await state()).state.served,0);
-    for(const item of st.current.items.filter(k=>k!=='cheese'))await tap('topping',item);await shot('lesson');
+    await tap('pan',3);for(const item of st.current.items.filter(k=>k!=='cheese'&&!egg(k)))await tap('topping',item);
+    await tap('serve');assert.equal((await state()).state.served,0);
+    await tap('pan',1);assert.equal(await page.locator('#board .lid').count(),1);await shot('lesson');
     const nextGuest=await page.locator('.queue-person[data-id="2"]').elementHandle();
     const oldLeft=await nextGuest.evaluate(person=>person.offsetLeft);
     await tap('serve');
     st=await state();
     assert.equal(st.state.served,1);assert.deepEqual(st.counter,{name:'영수',mood:'wait',speech:''});
-    assert.deepEqual(st.waitingLine.map(person=>person.id),[2,3,4,5,6]);
+    assert.deepEqual(st.waitingLine.map(person=>person.id),[2,3]);
     assert.equal(await nextGuest.getAttribute('data-place'),'0');
     assert.ok(await nextGuest.evaluate(person=>person.getAnimations().some(animation=>animation.transitionProperty==='left')));
     assert.match(await page.locator('.queue-person.leaving').getAttribute('src'),/commuter-happy\.webp$/);
     await page.locator('.queue-person.leaving').waitFor({state:'detached'});
     assert.ok(await nextGuest.evaluate((person,left)=>person.offsetLeft<left,oldLeft));
     await shot('queue-after-delivery');
-    await tap('pan',0);await tap('pan',1);await advance(3400);await tap('pan',0);
+    await tap('pan',0);await tap('pan',1);await tap('pan',2);await advance(3400);await tap('pan',0);
     st=await state();assert.ok(st.state.plate);assert.ok(['gold','cooked'].includes(st.grill[1]));
     await tap('pan',1);assert.notEqual((await state()).grill[1],'empty');
     await tap('pause');const atPause=(await state()).state.elapsed;await advance(8000);assert.equal((await state()).state.elapsed,atPause);
     await tap('leave');await page.reload();await tap('start');
     assert.equal((await state()).state.served,1);assert.ok((await state()).state.plate);
-    for(const it of st.current.items)await tap('topping',it);
-    await tap('serve');await deliver(1);
+    await tap('pan',2);for(const it of st.current.items.filter(k=>!egg(k)))await tap('topping',it);
+    await tap('pan',1);await tap('serve');await deliver();
+    assert.equal((await state()).mode,'play');
+    await deliver();
+    assert.equal((await state()).waitingLine.length,1);
+    assert.equal(await page.locator('#next').innerText(),'마지막 주문');
+    await deliver();
     assert.equal((await state()).mode,'result');assert.equal((await state()).unlocked,2);
     // Drive every stage through the real click handlers and timers. Only the opening lesson uses a saved game.
     for(let day=1;day<30;day++){
       await tap('nextDay');
       const opening=await state();assert.equal(opening.state.day,day);
       const cfg=await page.evaluate(()=>Bakery.config(JSON.parse(window.render_game_to_text()).state));
+      assert.equal(cfg.goal,day+5);
+      assert.equal(opening.waitingLine.length,cfg.lineSize);
       assert.ok(cfg.additions.includes(opening.state.queue[0].menu));
       if([4,6,21,29].includes(day))await shot('stage-'+(day+1));
       await page.evaluate(()=>{
@@ -73,11 +85,14 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
           const st=read(),cur=st.state.queue[0],recipe=st.current;
           if(recipe.portion)click('portion',recipe.base);
           else {
-            click('pan',0);
+            const eggs=recipe.items.filter(Bakery.isEgg);
+            click('pan',0);click('pan',1);eggs.forEach((_,i)=>click('pan',i+2));
             if(cur.drink&&st.state.juice<0)click('juice');
             if(recipe.side)click('side');
             window.advanceTime(3300);click('pan',0);
-            for(const k of recipe.items)click('topping',k);
+            eggs.forEach((_,i)=>click('pan',i+2));
+            for(const k of recipe.items.filter(k=>!Bakery.isEgg(k)))click('topping',k);
+            click('pan',1);
           }
           click('serve');
         }
@@ -107,7 +122,7 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
     assert.deepEqual((await state()).counter,{name:'영수',mood:'late',speech:'내 토스트 다 됐어요?'});
     assert.equal(await page.locator('.queue-person[data-mood=late]:not(.leaving)').count(),1);
     await tap('pause');await tap('leave');await page.locator('.stage-map summary').tap();
-    await tap('day',0);await tap('replace');await tap('start');await advance(55000);
+    await tap('day',0);await tap('replace');await tap('start');await advance(76000);
     assert.equal((await state()).mode,'result');assert.equal((await state()).state.served,0);
     assert.equal(await page.locator('[data-act=nextDay]').count(),0);
     await tap('lobby');assert.equal(await page.locator('[data-act=sound]').getAttribute('aria-pressed'),'false');
