@@ -11,25 +11,47 @@
     paw:'<ellipse cx="6" cy="8" rx="2" ry="3"/><ellipse cx="12" cy="5.5" rx="2" ry="3"/><ellipse cx="18" cy="8" rx="2" ry="3"/><path d="M5 17c0-3 5-7 7-7s7 4 7 7-3 3-7 2c-4 1-7 1-7-2z"/>'
   };
   const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${shapes[k]||''}</svg>`;
-  const img=(key,alt='',cl='')=>`<img class="${cl}" src="art/${key}.webp" alt="${alt}" draggable="false">`;
+  const artKey=k=>window.ToastCatalog.artwork[k]||k;
+  const img=(key,alt='',cl='')=>`<img class="${cl}" src="art/${artKey(key)}.webp" alt="${alt}" draggable="false">`;
   const num=n=>String(n).padStart(2,'0');
   const inks=['egg','ham','juice','lettuce','wrapped','tomato','butter'];
   function home(day,profile,resume) {
     const cfg=days[day];
     return `<section class="poster"><div class="poster-art" role="img" aria-label="앞치마를 두른 고양이 버터가 철판에서 달걀 토스트를 들어 올린다"></div><div class="poster-copy"><div class="english"><span></span>BUTTER ALLEY TOAST<span></span></div><h1>버터골목<br><em>토스트</em><i class="spark">✦</i></h1><p>${resume?(profile.shift?.dailyKey?'오늘의 러시 주문표가 기다리고 있어요.':'잠시 덮어 둔 주문표가 기다리고 있어요.'):'노릇하게 굽고, 차곡차곡 담아 <br>골목 손님에게 따끈한 한 끼를 건네요.'}</p><button id="start" class="primary" data-act="start">${resume?'영업 이어하기':day===0&&!profile.records[0]?'첫 영업 시작':`${day+1}일차 영업 시작`}${icon('arrow')}</button></div></section>
+    <button class="trial-banner menu-banner" data-act="book"><span class="menu-seal">${img('bagel')}${img('soda')}</span><span><strong>이삭토스트 전 메뉴</strong><small>67가지 중 골라서 바로 주문받기</small></span>${icon('arrow')}</button>
     <button class="trial-banner" data-act="trials"><span class="trial-seal">${img('trial-clock')}</span><span><strong>세 주문 챌린지</strong><small>${Object.keys(profile.trialRuns).length ? '진행 중인 코스 이어하기' : '같은 주문 세 건으로 내 시간 단축하기'}</small></span>${icon('arrow')}</button>
     <section class="journal"><div class="section-title"><h2>${icon('book')} 영업 수첩</h2><span>${profile.records.filter(x=>x?.stamps>0).length} / ${days.length}일 완료</span></div><div class="day-list">${days.map((d,i)=>`<button class="day ${i===day?'chosen':''}" data-act="day" data-value="${i}" aria-pressed="${i===day}" ${i>profile.unlocked?'disabled':''}><span>DAY ${num(i+1)}</span>${i>profile.unlocked?icon('lock'):img(inks[i])}<b>${d.name}</b><small>${profile.records[i]?.stamps?'★'.repeat(profile.records[i].stamps):i>profile.unlocked?'준비 중':i===day?'선택됨':'영업 가능'}</small></button>`).join('')}</div><div class="journal-end"><p>${icon('ticket')} ${profile.records[day]?.score ? `내 최고 ${profile.records[day].score.toLocaleString('ko-KR')}점 · 목표 ${cfg.goal}건` : cfg.detail}</p><button data-act="daily" class="text-btn">${icon('fire')} 오늘의 러시 ${icon('arrow')}</button></div></section>`;
   }
   function station(s) {
     const cfg=config(s);
-    const available=Object.keys(labels).filter(key=>cfg.pool.some(id=>menus[id].items.includes(key)));
-    return `<div class="shift-bar${s.trial?' trial-shift':s.dailyKey?' rush-shift':''}"><div><small>${s.trial?'기록전':s.dailyKey?'DAILY RUSH':`DAY ${num(s.day+1)}`}</small><h1>${cfg.name}</h1></div><div class="meters"><span>${icon('clock')}<b id="clock"></b></span><span>${icon('ticket')}<b id="served"></b></span><button class="round" data-act="pause" aria-label="잠시 멈추기">${icon('pause')}</button></div></div>
+
+    return `<div class="shift-bar${Bakery.isMenuShift(s)?' menu-shift':s.trial?' trial-shift':s.dailyKey?' rush-shift':''}"><div><small>${Bakery.isMenuShift(s)?'MENU':s.trial?'기록전':s.dailyKey?'DAILY RUSH':`DAY ${num(s.day+1)}`}</small><h1>${cfg.name}</h1></div><div class="meters"><span>${icon('clock')}<b id="clock"></b></span><span>${icon('ticket')}<b id="served"></b></span><button class="round" data-act="pause" aria-label="잠시 멈추기">${icon('pause')}</button></div></div>
     <div class="station"><section class="window"><div class="alley${cfg.pair?' evening':''}" role="group" aria-label="${cfg.pair?'등불이 켜진 저녁':'아침'} 골목, 토스트 가게 밖으로 이어진 손님 줄"><div id="queueLine" class="queue-line"></div><span id="queueSpeech" class="queue-speech" aria-live="polite"></span></div><div class="rail"></div><article class="order" id="order"></article><div class="next-order" id="next"></div><div class="scoreline">${s.trial?'<span id="pace"></span>':'<span>매출 점수 <b id="points"></b></span><span>연속 주문 <b id="combo"></b></span>'}</div></section>
     <section class="bench"><div class="bench-heading"><h2>${icon('fire')} 버터 철판</h2><span>노릇해지면 꺼내요</span></div>
-    <div class="griddle"><canvas id="panArt" aria-hidden="true"></canvas>${[0,1].map(i=>`<button class="pan" data-act="pan" data-value="${i}"><span class="pan-label" id="pan${i}"></span></button>`).join('')}</div>
+    <div id="portionShelf" class="portion-shelf" hidden></div><div class="griddle"><canvas id="panArt" aria-hidden="true"></canvas>${[0,1].map(i=>`<button class="pan" data-act="pan" data-value="${i}"><span class="pan-label" id="pan${i}"></span></button>`).join('')}</div>
     <div class="prep"><div class="board" id="board"></div><div class="pack"><div class="pack-label"><small>포장대</small><span id="bag" hidden>${img('wrapped')} 첫 장 포장 완료</span></div><div id="tip" aria-live="polite"></div><button class="primary" data-act="serve"><span id="serveLabel">포장해서 건네기</span> ${icon('arrow')}</button></div></div>
-    <div class="topping-head"><h2>재료통</h2><span>한 번 더 누르면 빼기</span></div><div class="bins">${available.map(k=>`<button data-act="topping" data-value="${k}">${img(k)}<span>${labels[k]}</span></button>`).join('')}${cfg.drink?`<button data-act="juice" class="juice-bin">${img('juice')}<span id="juiceText">주스 따르기</span></button>`:''}</div></section></div>`;
+    <div class="topping-head"><h2>재료통</h2><span>한 번 더 누르면 빼기</span></div><div class="bins" id="bins"></div></section></div>`;
   }
+  function ingredients(s) {
+    const cur=s.queue[0], rec=menus[Bakery.activeMenu(cur)], cfg=config(s);
+    // In a catalogue shift only the jars for this order are on the counter.
+    const available=rec.portion?[]:rec.group!==undefined?[...new Set([...rec.items,'cheese'])]:
+      Object.keys(labels).filter(key=>cfg.pool.some(id=>menus[id].items.includes(key)));
+    const bins=available.map(k=>`<button data-act="topping" data-value="${k}">${img(k)}<span>${labels[k]}</span></button>`);
+    if(rec.side)bins.push(`<button data-act="side">${img('tots')}<span>팝 담기</span></button>`);
+    if(cfg.drink||cur.drink)bins.push(`<button data-act="juice" class="juice-bin">${img(drinkArt(rec))}<span id="juiceText"></span></button>`);
+    return bins.join('');
+  }
+  function portionShelf(cur) {
+    const rec=menus[cur.menu];
+    const choices=Bakery.catalogIds.map(i=>menus[i]).filter(r=>r.group===rec.group);
+    const index=choices.indexOf(rec), start=(index-Math.min(index,cur.id%3));
+    return [0,1,2].map(n=>{
+      const item=choices[(start+n)%choices.length];
+      return `<button data-act="portion" data-value="${item.base}">${img(item.base)}<span>${item.name}</span></button>`;
+    }).join('');
+  }
+  const drinkArt=rec=>rec.drinkName==='콜라'?'soda':rec.drinkName?'coffee':'juice';
   const guests=[
     {key:'commuter',name:'유진',hurry:'빨리 부탁해요!'},
     {key:'neighbor',name:'영수',hurry:'내 토스트 다 됐어요?'},
@@ -83,10 +105,10 @@
       ? `<p class="pair-next">${cur.packed?`✓ ${menus[cur.menu].name} 포장 완료`:`이어서 ${menus[cur.second].name}`}</p>`
       : '';
     const step=pair?`<span class="pair-step">${cur.packed?'2 / 2':'1 / 2'}</span>`:'';
-    return `<div class="order-no"><span>${icon('ticket')} ${orderLabel}</span><b>NO. ${String(cur.id).padStart(3,'0')}</b></div><div class="ticket-body">${img(who.key+'-'+(late?'late':'wait'),who.name,'guest')}<div><h2>${rec.name}${cur.drink&&!pair?' 세트':''}${step}</h2><div class="order-items">${rec.items.map(k=>`<span class="req ${s.plate?.items.includes(k)?'picked':''}">${img(k)}${labels[k]}</span>`).join('')}${cur.drink?`<span class="req ${s.juice>=2.5?'picked':''}">${img('juice')}주스</span>`:''}</div>${next}</div></div>${s.trial?'':'<div class="patience"><i id="patience"></i></div>'}`;
+    return `<div class="order-no"><span>${icon('ticket')} ${orderLabel}</span><b>NO. ${String(cur.id).padStart(3,'0')}</b></div><div class="ticket-body">${img(who.key+'-'+(late?'late':'wait'),who.name,'guest')}<div><h2>${rec.name}${cur.drink&&!pair&&!rec.drinkName?' 세트':''}${step}</h2><div class="order-items">${rec.items.map(k=>`<span class="req ${s.plate?.items.includes(k)?'picked':''}">${img(k)}${labels[k]}</span>`).join('')}${rec.side?`<span class="req ${cur.sideReady?'picked':''}">${img('tots')}감자 팝</span>`:''}${cur.drink?`<span class="req ${s.juice>=2.5?'picked':''}">${img(drinkArt(rec))}${rec.drinkName||'주스'}</span>`:''}</div>${next}</div></div>${s.trial?'':'<div class="patience"><i id="patience"></i></div>'}`;
   }
   const sprite={};
-  for(const key of ['bread','golden','burnt']) { const im=new Image(); im.src=`art/${key}.webp`; sprite[key]=im; }
+  for(const key of ['bread','golden','burnt','bagel','brioche']) { const im=new Image(); im.src=`art/${key}.webp`; sprite[key]=im; }
   function drawPan(canvas,s) {
     const ctx=canvas.getContext('2d'), rect=canvas.getBoundingClientRect(), ratio=Math.min(window.devicePixelRatio||1,2);
     const W=rect.width,H=rect.height;
@@ -104,10 +126,12 @@
         ctx.beginPath();ctx.ellipse(x,y,Math.min(48,W*.14),H*.21,0,0,2*Math.PI);ctx.stroke();ctx.setLineDash([]);
         ctx.strokeStyle='#e4d7b4';ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(x-6,y);ctx.lineTo(x+6,y);ctx.moveTo(x,y-6);ctx.lineTo(x,y+6);ctx.stroke();return;
       }
-      const im=sprite[phase==='raw'?'bread':phase==='burnt'?'burnt':'golden'];
+      const base=menus[Bakery.activeMenu(s.queue[0])].base;
+      const special=base==='bagel'||base==='brioche';
+      const im=sprite[special?base:phase==='raw'?'bread':phase==='burnt'?'burnt':'golden'];
       const width=Math.min(H*.80,W*.39), height=width*.83;
-      if(im.complete&&im.naturalWidth)ctx.drawImage(im,x-width/2,y-height*.48,width,height);
-      if(phase==='raw'&&sprite.golden.complete&&sprite.golden.naturalWidth){ctx.globalAlpha=Math.min(.87,time/config(s).interval);ctx.drawImage(sprite.golden,x-width/2,y-height*.48,width,height);ctx.globalAlpha=1;}
+      if(im.complete&&im.naturalWidth){ctx.save();if(special)ctx.filter=phase==='burnt'?'brightness(.42)':phase==='raw'?'saturate(.7) brightness(1.13)':'none';ctx.drawImage(im,x-width/2,y-height*.48,width,height);ctx.restore();}
+      if(!special&&phase==='raw'&&sprite.golden.complete&&sprite.golden.naturalWidth){ctx.globalAlpha=Math.min(.87,time/config(s).interval);ctx.drawImage(sprite.golden,x-width/2,y-height*.48,width,height);ctx.globalAlpha=1;}
       if(phase!=='raw'){ctx.strokeStyle=phase==='burnt'?'#bfbaa5':'#fff4c1';ctx.lineWidth=2;
         for(let j=0;j<3;j++){const sway=Math.sin(s.elapsed*4+time*3+j)*3;const left=x-13+j*13;ctx.beginPath();ctx.moveTo(left,y-height*.3);ctx.bezierCurveTo(left-6,y-height*.45,left+sway+4,y-height*.45,left+sway,y-height*.57);ctx.stroke();}}
       const gaugeW=Math.min(84,W*.28),gY=H*.71;ctx.fillStyle='#262a25';ctx.fillRect(x-gaugeW/2,gY,gaugeW,4);ctx.fillStyle=phase==='burnt'?'#e58a6d':phase==='raw'?'#e8be69':'#a8d584';ctx.fillRect(x-gaugeW/2,gY,gaugeW*Math.min(1,time/config(s).interval),4);
@@ -129,5 +153,5 @@
     const rows=Bakery.trials[s.trial].tickets.map((t,i)=>`<div><dt>${i+1}. ${menus[t.menu].name}${t.second!==undefined?' 외 1장':''}${t.drink?' + 주스':''}</dt><dd>${seconds(s.splits[i])}</dd></div>`).join('');
     return `<section class="receipt trial-receipt"><div class="receipt-head"><span class="trial-prize">${img('trial-clock')}${img(trialArt[s.trial]+'-happy')}</span><small>${Bakery.trials[s.trial].name} · 세 주문 챌린지</small><h1>${headline}</h1></div><div class="receipt-total"><span>완주 시간</span><b>${seconds(time)}</b></div><p>${old?(diff===0?'지난 최고 기록과 같은 시간이에요.':'이전 최고보다 '+pace(diff)+'.'):'다음 도전부터 이번 기록과 비교해요.'} 내 최고 ${seconds(best.total)}</p><h2>주문을 건넨 시각</h2><dl>${rows}</dl><div class="result-buttons"><button class="soft" data-act="otherCourses">코스 선택</button><button class="primary" data-act="trialRetry">다시 도전 ${icon('arrow')}</button></div><button class="text-btn trial-home" data-act="lobby">가게로</button></section>`;
   }
-  window.BakeryUI={home,station,ticket,drawPan,icon,img,num,guest,drawLine,courses,trialReceipt,seconds,pace};
+  window.BakeryUI={home,station,ticket,drawPan,icon,img,artKey,ingredients,portionShelf,num,guest,drawLine,courses,trialReceipt,seconds,pace};
 })();

@@ -1,11 +1,11 @@
 {
   "name": "butter-alley-toast",
   "private": true,
-  "version": "1.3.0",
+  "version": "1.4.0",
   "type": "module",
   "scripts": {
     "test": "node --test tests/rules.mjs",
-    "test:mobile": "node tests/mobile.mjs && node tests/trials.mjs"
+    "test:mobile": "node tests/mobile.mjs && node tests/trials.mjs && node tests/catalog.mjs"
   },
   "devDependencies": {
     "playwright": "1.65.2"

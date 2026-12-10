@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
 const box={window:{}};
+vm.runInNewContext(fs.readFileSync(new URL('../game/catalog.js',import.meta.url),'utf8'),box);
 vm.runInNewContext(fs.readFileSync(new URL('../game/rules.js',import.meta.url),'utf8'),box);
 const B=box.window.Bakery;
 function step(s,t) { while(t>0&&!s.ended){const dt=Math.min(.05,t);B.tick(s,dt);t-=dt;} }
@@ -136,4 +137,42 @@ test('every course ends on its third full delivery and records cumulative tenths
     const final=JSON.stringify(s);step(s,5);B.action(s,'serve');assert.equal(JSON.stringify(s),final);
     assert.ok(s.splits[0]<s.splits[1] && s.splits[1]<s.splits[2]);
   }
+});
+
+test('all 67 products can be selected, prepared and handed to a customer',()=>{
+  const ids=B.catalogIds;
+  assert.deepEqual([0,1,2,3,4].map(group=>ids.filter(id=>B.menus[id].group===group).length),[24,25,7,7,4]);
+  assert.equal(new Set(ids.map(id=>B.menus[id].name)).size,67);
+  for(const id of ids){
+    const s=B.open(0,'',false,'',{selectedMenu:id}), ticket=s.queue[0], recipe=B.menus[id];
+    assert.equal(ticket.menu,id);
+    for(const item of recipe.items)assert.ok(B.labels[item],item);
+    if(recipe.portion){
+      assert.equal(B.action(s,'serve'),'needPortion');
+      assert.equal(B.action(s,'portion','wrong'),'recipe');
+      B.action(s,'portion',recipe.base);
+    } else {
+      const cook=()=>{
+        B.action(s,'pan',0);step(s,3.4);B.action(s,'pan',0);
+        for(const item of recipe.items)B.action(s,'topping',item);
+      };
+      cook();
+      if(recipe.double){assert.equal(B.action(s,'serve'),'packed');assert.equal(s.served,0);cook();}
+      if(recipe.side){assert.equal(B.action(s,'serve'),'needSide');B.action(s,'side');}
+      if(ticket.drink){assert.equal(B.action(s,'serve'),'needDrink');B.action(s,'juice');step(s,2.6);}
+    }
+    assert.ok(['perfect','served'].includes(B.action(s,'serve')),recipe.name);
+    assert.equal(s.served,1,recipe.name);assert.equal(s.queue[0].id,2);
+  }
+});
+test('a menu shift rotates through the whole catalogue once and works after JSON restore',()=>{
+  let s=B.open(0,'',false,'',{selectedMenu:B.catalogIds[53]});
+  const seen=new Set();
+  for(let i=0;i<67;i++){
+    const id=s.queue[0].menu;
+    assert.ok(!seen.has(id));seen.add(id);
+    s.elapsed=0;s.queue[0].left=.1;B.tick(s,.2);
+    s=JSON.parse(JSON.stringify(s));
+  }
+  assert.equal(s.queue[0].menu,B.catalogIds[53]);
 });

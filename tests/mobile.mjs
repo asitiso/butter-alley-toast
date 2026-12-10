@@ -29,7 +29,7 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
     };
     await page.goto(url);await page.evaluate(()=>document.fonts.ready);await shot('home');
     assert.equal(await page.locator('.day:disabled').count(),6);
-    await tap('book');assert.equal(await page.locator('.recipes article').count(),10);await tap('close');
+    await tap('book');assert.equal(await page.locator('.catalog-list button').count(),24);await tap('close');
     await tap('help');await tap('close');await tap('sound');assert.equal(await page.locator('[data-act=sound]').getAttribute('aria-pressed'),'false');
     await tap('start');await tap('pan',0);await advance(12000);
     let st=await state();assert.equal(st.state.elapsed,0);assert.equal(st.grill[0],'gold');assert.equal(st.counter.mood,'wait'); assert.deepEqual(st.waitingLine.map(person=>person.id),[1,2,3,4,5]);
