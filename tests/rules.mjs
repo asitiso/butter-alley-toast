@@ -58,3 +58,45 @@ test('the same festival orders reward advance prep on two burners',()=>{
   console.log(JSON.stringify({sequential:single,parallel:paired}));
   assert.ok(paired.orders>single.orders);assert.ok(paired.score>single.score);assert.equal(paired.burns,0);
 });
+
+function toast(s, menu, gold=true) {
+  s.plate={gold,items:[...B.menus[menu].items]};
+  return B.action(s,'serve');
+}
+
+test('a two-toast ticket pays once, after both toasts and the juice are ready',()=>{
+  const s=B.open(6);
+  const first=s.queue[0];
+  assert.notEqual(first.menu,first.second);
+  assert.equal(first.drink,true);
+  assert.equal(toast(s,first.menu),'packed');
+  assert.equal(s.queue[0].id,first.id);
+  assert.equal(s.plate,null);
+  assert.equal(s.served,0);
+  assert.equal(s.score,0);
+  assert.equal(s.combo,0);
+  const resumed=JSON.parse(JSON.stringify(s));
+  assert.equal(B.activeMenu(resumed.queue[0]),first.second);
+  assert.equal(toast(resumed,first.second),'needDrink');
+  B.action(resumed,'juice');step(resumed,2.6);
+  assert.equal(B.action(resumed,'serve'),'perfect');
+  assert.equal(resumed.served,1);
+  assert.equal(resumed.perfect,2);
+  assert.equal(resumed.combo,1);
+  assert.equal(resumed.pairsServed,1);
+  assert.equal(resumed.juice,-1);
+  assert.notEqual(resumed.queue[0].id,first.id);
+  assert.equal(B.action(resumed,'serve'),'needBread');
+});
+
+test('an abandoned two-toast ticket loses its packed toast and pays nothing',()=>{
+  const s=B.open(5);
+  const first=s.queue[0];
+  assert.equal(toast(s,first.menu),'packed');
+  step(s,first.left+.1);
+  assert.equal(s.missed,1);
+  assert.notEqual(s.queue[0].id,first.id);
+  assert.equal(s.served,0);
+  assert.equal(s.perfect,0);
+  assert.equal(s.score,0);
+});

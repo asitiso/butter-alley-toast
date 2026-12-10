@@ -13,7 +13,7 @@
   const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${shapes[k]||''}</svg>`;
   const img=(key,alt='',cl='')=>`<img class="${cl}" src="art/${key}.webp" alt="${alt}" draggable="false">`;
   const num=n=>String(n).padStart(2,'0');
-  const inks=['egg','ham','juice','lettuce','wrapped'];
+  const inks=['egg','ham','juice','lettuce','wrapped','tomato','butter'];
   function home(day,profile,resume) {
     const cfg=days[day];
     return `<section class="poster"><div class="poster-art" role="img" aria-label="앞치마를 두른 고양이 버터가 철판에서 달걀 토스트를 들어 올린다"></div><div class="poster-copy"><div class="english"><span></span>BUTTER ALLEY TOAST<span></span></div><h1>버터골목<br><em>토스트</em><i class="spark">✦</i></h1><p>${resume?(profile.shift?.dailyKey?'오늘의 러시 주문표가 기다리고 있어요.':'잠시 덮어 둔 주문표가 기다리고 있어요.'):'노릇하게 굽고, 차곡차곡 담아 <br>골목 손님에게 따끈한 한 끼를 건네요.'}</p><button id="start" class="primary" data-act="start">${resume?'영업 이어하기':day===0&&!profile.records[0]?'첫 영업 시작':`${day+1}일차 영업 시작`}${icon('arrow')}</button></div></section>
@@ -23,17 +23,23 @@
     const cfg=config(s);
     const available=Object.keys(labels).filter(key=>cfg.pool.some(id=>menus[id].items.includes(key)));
     return `<div class="shift-bar"><div><small>${s.dailyKey?'DAILY RUSH':`DAY ${num(s.day+1)}`}</small><h1>${cfg.name}</h1></div><div class="meters"><span>${icon('clock')}<b id="clock"></b></span><span>${icon('ticket')}<b id="served"></b></span><button class="round" data-act="pause" aria-label="잠시 멈추기">${icon('pause')}</button></div></div>
-    <div class="station"><section class="window"><div class="alley" role="img" aria-label="골목 창구에서 기다리는 동물 손님들"></div><div id="thanks" class="thanks" aria-live="polite"></div><div class="rail"></div><article class="order" id="order"></article><div class="next-order" id="next"></div><div class="scoreline"><span>매출 점수 <b id="points"></b></span><span>연속 주문 <b id="combo"></b></span></div></section>
+    <div class="station"><section class="window"><div class="alley${cfg.pair?' evening':''}" role="img" aria-label="${cfg.pair?'등불이 켜진 골목 창구':'골목 창구'}에서 기다리는 동물 손님들"></div><div id="thanks" class="thanks" aria-live="polite"></div><div class="rail"></div><article class="order" id="order"></article><div class="next-order" id="next"></div><div class="scoreline"><span>매출 점수 <b id="points"></b></span><span>연속 주문 <b id="combo"></b></span></div></section>
     <section class="bench"><div class="bench-heading"><h2>${icon('fire')} 버터 철판</h2><span>노릇해지면 꺼내요</span></div>
     <div class="griddle"><canvas id="panArt" aria-hidden="true"></canvas>${[0,1].map(i=>`<button class="pan" data-act="pan" data-value="${i}"><span class="pan-label" id="pan${i}"></span></button>`).join('')}</div>
-    <div class="prep"><div class="board" id="board"></div><div class="pack"><small>포장대</small><div id="tip" aria-live="polite"></div><button class="primary" data-act="serve">포장해서 건네기 ${icon('arrow')}</button></div></div>
+    <div class="prep"><div class="board" id="board"></div><div class="pack"><div class="pack-label"><small>포장대</small><span id="bag" hidden>${img('wrapped')} 첫 장 포장 완료</span></div><div id="tip" aria-live="polite"></div><button class="primary" data-act="serve"><span id="serveLabel">포장해서 건네기</span> ${icon('arrow')}</button></div></div>
     <div class="topping-head"><h2>재료통</h2><span>한 번 더 누르면 빼기</span></div><div class="bins">${available.map(k=>`<button data-act="topping" data-value="${k}">${img(k)}<span>${labels[k]}</span></button>`).join('')}${cfg.drink?`<button data-act="juice" class="juice-bin">${img('juice')}<span id="juiceText">주스 따르기</span></button>`:''}</div></section></div>`;
   }
   const guests=[{key:'cat',name:'미소',thanks:'첫입부터 바삭해요!'},{key:'bunny',name:'송이',thanks:'소풍 가서 먹을래요!'},{key:'pup',name:'콩이',thanks:'냄새부터 최고예요!'}];
   function guest(id){return guests[(id-1)%guests.length];}
   function ticket(s) {
-    const cur=s.queue[0], rec=menus[cur.menu], who=guest(cur.id), late=cur.left<config(s).patience*.4;
-    return `<div class="order-no"><span>${icon('ticket')} 주문표</span><b>NO. ${String(cur.id).padStart(3,'0')}</b></div><div class="ticket-body">${img(who.key+'-'+(late?'late':'wait'),who.name,'guest')}<div><h2>${rec.name}${cur.drink?' 세트':''}</h2><div class="order-items">${rec.items.map(k=>`<span class="req ${s.plate?.items.includes(k)?'picked':''}">${img(k)}${labels[k]}</span>`).join('')}${cur.drink?`<span class="req ${s.juice>=2.5?'picked':''}">${img('juice')}주스</span>`:''}</div></div></div><div class="patience"><i id="patience"></i></div>`;
+    const cur=s.queue[0], rec=menus[Bakery.activeMenu(cur)], who=guest(cur.id), late=cur.left<Bakery.patience(s,cur)*.4;
+    const pair=cur.second!==undefined;
+    const orderLabel=pair?'두 장 주문':'주문표';
+    const next=pair
+      ? `<p class="pair-next">${cur.packed?`✓ ${menus[cur.menu].name} 포장 완료`:`이어서 ${menus[cur.second].name}`}</p>`
+      : '';
+    const step=pair?`<span class="pair-step">${cur.packed?'2 / 2':'1 / 2'}</span>`:'';
+    return `<div class="order-no"><span>${icon('ticket')} ${orderLabel}</span><b>NO. ${String(cur.id).padStart(3,'0')}</b></div><div class="ticket-body">${img(who.key+'-'+(late?'late':'wait'),who.name,'guest')}<div><h2>${rec.name}${cur.drink&&!pair?' 세트':''}${step}</h2><div class="order-items">${rec.items.map(k=>`<span class="req ${s.plate?.items.includes(k)?'picked':''}">${img(k)}${labels[k]}</span>`).join('')}${cur.drink?`<span class="req ${s.juice>=2.5?'picked':''}">${img('juice')}주스</span>`:''}</div>${next}</div></div><div class="patience"><i id="patience"></i></div>`;
   }
   const sprite={};
   for(const key of ['bread','golden','burnt']) { const im=new Image(); im.src=`art/${key}.webp`; sprite[key]=im; }

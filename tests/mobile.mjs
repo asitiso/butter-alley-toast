@@ -28,8 +28,8 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
       assert.equal((await state()).state.served,s.served+1);
     };
     await page.goto(url);await page.evaluate(()=>document.fonts.ready);await shot('home');
-    assert.equal(await page.locator('.day:disabled').count(),4);
-    await tap('book');assert.equal(await page.locator('.recipes article').count(),8);await tap('close');
+    assert.equal(await page.locator('.day:disabled').count(),6);
+    await tap('book');assert.equal(await page.locator('.recipes article').count(),10);await tap('close');
     await tap('help');await tap('close');await tap('sound');assert.equal(await page.locator('[data-act=sound]').getAttribute('aria-pressed'),'false');
     await tap('start');await tap('pan',0);await advance(12000);
     let st=await state();assert.equal(st.state.elapsed,0);assert.equal(st.grill[0],'gold');
@@ -53,7 +53,7 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
       assert.ok(st.state.served>=cfg.goal);assert.equal(st.state.burns,0);
       if(day===4)await shot('closing');
     }
-    await tap('lobby');assert.equal((await state()).unlocked,5);
+    await tap('lobby');assert.equal((await state()).unlocked,6);
     await tap('daily');await tap('rushStart');const opening=(await state()).state.queue.map(o=>o.menu);
     await tap('pan',0);await advance(9000);assert.equal((await state()).grill[0],'burnt');
     await tap('pan',0);assert.equal((await state()).grill[0],'empty');
@@ -61,7 +61,7 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
     await tap('retry');assert.deepEqual((await state()).state.queue.map(o=>o.menu),opening);
     await tap('pause');await tap('leave');await tap('day',0);await tap('replace');
     await tap('start');await advance(55000);assert.equal((await state()).mode,'result');assert.equal((await state()).state.served,0);
-    await tap('lobby');await page.reload();assert.equal((await state()).unlocked,5);
+    await tap('lobby');await page.reload();assert.equal((await state()).unlocked,6);
     assert.equal(await page.locator('[data-act=sound]').getAttribute('aria-pressed'),'false');
     const imagesOK=await page.evaluate(()=>[...document.images].every(i=>i.complete&&i.naturalWidth));assert.ok(imagesOK);
     if(name==='chromium'){
@@ -74,6 +74,70 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
       assert.equal((await state()).state.served,1);
       console.log('Offline reload, festival order and artwork passed at 320 px.');
     }
-    assert.deepEqual(errors,[]);console.log(name+' passed five shifts, two-grill service, mistakes, queue expiry, burn recovery, result, pause, restore, daily repeat and saved unlocks.');
+    await context.setOffline(false);
+    if((await state()).mode==='play'){await tap('pause');await tap('leave');}
+    await page.evaluate(()=>{
+      // The last old-format record unlocked only day five.
+      const records=Array.from({length:5},()=>({stamps:1,score:1800}));
+      localStorage.setItem('butter-alley-v1',JSON.stringify({version:1,unlocked:4,lessonDone:true,sound:false,records}));
+    });
+    await page.reload();
+    assert.equal((await state()).unlocked,6);
+    assert.equal(await page.locator('.day.chosen b').textContent(),'노을 장터');
+    assert.equal(await page.locator('.day[data-value="4"] small').textContent(),'★');
+    if(name==='chromium')await context.setOffline(true);
+    await tap('start');
+    const cook=async (wait=true)=>{
+      if(wait){await tap('pan',0);await advance(3700);}
+      await tap('pan',0);
+      for(const item of (await state()).current.items)await tap('topping',item);
+    };
+    const finishPairingDay=async(day)=>{
+      const goal=await page.evaluate(()=>window.Bakery.config(JSON.parse(window.render_game_to_text()).state).goal);
+      while((await state()).state.served<goal){
+        const before=await state(), order=before.state.queue[0];
+        if(order.drink&&before.state.juice<0)await tap('juice');
+        await cook();
+        await tap('serve');
+        if(order.second!==undefined&&!order.packed){
+          assert.equal((await state()).state.served,before.state.served);
+          await cook();await tap('serve');
+        }
+        assert.equal((await state()).state.served,before.state.served+1);
+      }
+      await advance(80000);
+      assert.equal((await state()).mode,'result');
+      assert.equal((await state()).state.day,day);
+      assert.equal(await page.getByText('두 장 주문',{exact:true}).count(),1);
+    };
+    const original=(await state()).state.queue[0];
+    assert.notEqual(original.second,undefined);
+    assert.ok((await page.locator('.alley').evaluate(e=>getComputedStyle(e).backgroundImage)).includes('evening.webp'));
+    assert.ok(await page.evaluate(async()=>{const img=new Image();img.src='art/evening.webp';await img.decode();return img.naturalWidth>0;}));
+    const hasVisibleBins=()=>page.evaluate(()=>{
+      window.scrollTo(0,0);
+      return document.querySelector('.bins').getBoundingClientRect().bottom<=innerHeight;
+    });
+    assert.ok(await hasVisibleBins());
+    await shot('pair-first');
+    await cook();await tap('serve');
+    await page.waitForFunction(()=>!document.querySelector('#bag').hidden);
+    assert.equal((await state()).state.score,0);
+    assert.equal((await state()).state.queue[0].id,original.id);
+    assert.equal(await page.locator('.pair-step').textContent(),'2 / 2');
+    assert.ok(await hasVisibleBins());
+    await shot('pair-packed');
+    await tap('pause');await tap('leave');await page.reload();await tap('start');
+    assert.ok((await state()).state.queue[0].packed);
+    assert.equal(await page.locator('.pair-step').textContent(),'2 / 2');
+    await finishPairingDay(5);await tap('nextDay');
+    await cook();await tap('serve');await cook();await tap('serve');
+    assert.equal((await state()).state.served,0);
+    await tap('juice');await advance(2600);await tap('serve');
+    assert.equal((await state()).state.pairsServed,1);
+    await finishPairingDay(6);
+    assert.equal(await page.locator('.receipt h1').textContent(),'등불 거리까지 완주!');
+    await shot('evening-result');
+    assert.deepEqual(errors,[]);console.log(name+' passed seven shifts, old save migration, saved partial tickets, set juice, burn recovery, and daily repeat.');
   }finally{await browser.close();}
 }
