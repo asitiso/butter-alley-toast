@@ -14,18 +14,25 @@
   const artKey=k=>window.ToastCatalog.artwork[k]||k;
   const img=(key,alt='',cl='')=>`<img class="${cl}" src="art/${artKey(key)}.webp" alt="${alt}" draggable="false">`;
   const num=n=>String(n).padStart(2,'0');
-  const inks=['egg','ham','juice','lettuce','wrapped','tomato','butter'];
   function home(day,profile,resume) {
-    const cfg=days[day];
-    return `<section class="poster"><div class="poster-art" role="img" aria-label="앞치마를 두른 고양이 버터가 철판에서 달걀 토스트를 들어 올린다"></div><div class="poster-copy"><div class="english"><span></span>BUTTER ALLEY TOAST<span></span></div><h1>버터골목<br><em>토스트</em><i class="spark">✦</i></h1><p>${resume?(profile.shift?.dailyKey?'오늘의 러시 주문표가 기다리고 있어요.':'잠시 덮어 둔 주문표가 기다리고 있어요.'):'노릇하게 굽고, 차곡차곡 담아 <br>골목 손님에게 따끈한 한 끼를 건네요.'}</p><button id="start" class="primary" data-act="start">${resume?'영업 이어하기':day===0&&!profile.records[0]?'첫 영업 시작':`${day+1}일차 영업 시작`}${icon('arrow')}</button></div></section>
-    <button class="trial-banner menu-banner" data-act="book"><span class="menu-seal">${img('bagel')}${img('soda')}</span><span><strong>이삭토스트 전 메뉴</strong><small>67가지 중 골라서 바로 주문받기</small></span>${icon('arrow')}</button>
-    <button class="trial-banner" data-act="trials"><span class="trial-seal">${img('trial-clock')}</span><span><strong>세 주문 챌린지</strong><small>${Object.keys(profile.trialRuns).length ? '진행 중인 코스 이어하기' : '같은 주문 세 건으로 내 시간 단축하기'}</small></span>${icon('arrow')}</button>
-    <section class="journal"><div class="section-title"><h2>${icon('book')} 영업 수첩</h2><span>${profile.records.filter(x=>x?.stamps>0).length} / ${days.length}일 완료</span></div><div class="day-list">${days.map((d,i)=>`<button class="day ${i===day?'chosen':''}" data-act="day" data-value="${i}" aria-pressed="${i===day}" ${i>profile.unlocked?'disabled':''}><span>DAY ${num(i+1)}</span>${i>profile.unlocked?icon('lock'):img(inks[i])}<b>${d.name}</b><small>${profile.records[i]?.stamps?'★'.repeat(profile.records[i].stamps):i>profile.unlocked?'준비 중':i===day?'선택됨':'영업 가능'}</small></button>`).join('')}</div><div class="journal-end"><p>${icon('ticket')} ${profile.records[day]?.score ? `내 최고 ${profile.records[day].score.toLocaleString('ko-KR')}점 · 목표 ${cfg.goal}건` : cfg.detail}</p><button data-act="daily" class="text-btn">${icon('fire')} 오늘의 러시 ${icon('arrow')}</button></div></section>`;
+    const cfg=days[day], cleared=profile.records.filter(r=>r?.stamps>0).length;
+    const current=resume?config(profile.shift):cfg;
+    const newDishes=cfg.additions.map(id=>{
+      const r=menus[id];
+      return `<span>${img(r.picture||r.base)}${r.name}</span>`;
+    }).join('');
+    const stages=days.map((d,i)=>{
+      const locked=i>profile.unlocked,stars=profile.records[i]?.stamps||0;
+      return `<button data-act="day" data-value="${i}" aria-label="${i+1}단계 ${d.name}${locked?' 잠김':''}" aria-pressed="${i===day}" ${locked?'disabled':''}><b>${num(i+1)}</b><small>${locked?icon('lock'):stars?'★'.repeat(stars):'도전'}</small></button>`;
+    }).join('');
+    return `<section class="poster"><div class="poster-art" role="img" aria-label="앞치마를 두른 고양이 버터가 토스트를 굽는다"></div><div class="poster-copy"><div class="english"><span></span>BUTTER ALLEY TOAST<span></span></div><h1>버터골목<br><em>토스트</em><i class="spark">✦</i></h1><p>${resume?`‘${current.name}’ 영업 중 · ${profile.shift.served}/${current.goal}건 배달`:`${cfg.name} · 주문 메뉴 ${cfg.pool.length}종 · ${cfg.seconds}초 안에 손님 ${cfg.goal}명에게 건네요.`}</p><button id="start" class="primary" data-act="start">${resume?'영업 이어하기':(day+1)+'단계 시작'}${icon('arrow')}</button></div></section>
+    <section class="journal stage-journal"><div class="section-title"><h2>${icon('book')} ${day+1}단계 새 메뉴</h2><span>${cleared} / ${days.length}단계 완료</span></div><div class="new-dishes">${newDishes}</div><details class="stage-map"><summary>단계 기록 보기</summary><div class="stage-grid">${stages}</div></details></section>
+    <button class="trial-banner" data-act="trials"><span class="trial-seal">${img('trial-clock')}</span><span><strong>세 주문 챌린지</strong><small>${Object.keys(profile.trialRuns).length?'진행 중인 코스 이어하기':'세 주문을 건네고 내 기록에 도전해요'}</small></span>${icon('arrow')}</button><button data-act="daily" class="text-btn stage-daily">${icon('fire')} 오늘의 러시 ${icon('arrow')}</button>`;
   }
   function station(s) {
     const cfg=config(s);
 
-    return `<div class="shift-bar${Bakery.isMenuShift(s)?' menu-shift':s.trial?' trial-shift':s.dailyKey?' rush-shift':''}"><div><small>${Bakery.isMenuShift(s)?'MENU':s.trial?'기록전':s.dailyKey?'DAILY RUSH':`DAY ${num(s.day+1)}`}</small><h1>${cfg.name}</h1></div><div class="meters"><span>${icon('clock')}<b id="clock"></b></span><span>${icon('ticket')}<b id="served"></b></span><button class="round" data-act="pause" aria-label="잠시 멈추기">${icon('pause')}</button></div></div>
+    return `<div class="shift-bar${s.trial?' trial-shift':s.dailyKey?' rush-shift':''}"><div><small>${s.trial?'기록전':s.dailyKey?'DAILY RUSH':`${s.day+1}단계`}</small><h1>${cfg.name}</h1></div><div class="meters"><span>${icon('clock')}<b id="clock"></b></span><span>${icon('ticket')}<b id="served"></b></span><button class="round" data-act="pause" aria-label="잠시 멈추기">${icon('pause')}</button></div></div>
     <div class="station"><section class="window"><div class="alley${cfg.pair?' evening':''}" role="group" aria-label="${cfg.pair?'등불이 켜진 저녁':'아침'} 골목, 토스트 가게 밖으로 이어진 손님 줄"><div id="queueLine" class="queue-line"></div><span id="queueSpeech" class="queue-speech" aria-live="polite"></span></div><div class="rail"></div><article class="order" id="order"></article><div class="next-order" id="next"></div><div class="scoreline">${s.trial?'<span id="pace"></span>':'<span>매출 점수 <b id="points"></b></span><span>연속 주문 <b id="combo"></b></span>'}</div></section>
     <section class="bench"><div class="bench-heading"><h2>${icon('fire')} 버터 철판</h2><span>노릇해지면 꺼내요</span></div>
     <div id="portionShelf" class="portion-shelf" hidden></div><div class="griddle"><canvas id="panArt" aria-hidden="true"></canvas>${[0,1].map(i=>`<button class="pan" data-act="pan" data-value="${i}"><span class="pan-label" id="pan${i}"></span></button>`).join('')}</div>
@@ -34,19 +41,31 @@
   }
   function ingredients(s) {
     const cur=s.queue[0], rec=menus[Bakery.activeMenu(cur)], cfg=config(s);
-    // In a catalogue shift only the jars for this order are on the counter.
-    const available=rec.portion?[]:rec.group!==undefined?[...new Set([...rec.items,'cheese'])]:
-      Object.keys(labels).filter(key=>cfg.pool.some(id=>menus[id].items.includes(key)));
+    let available=[];
+    if(!rec.portion){
+      if(s.campaign){
+        const pantry=cfg.pantry;
+        const other=pantry.filter(key=>!rec.items.includes(key));
+        const slots=6-rec.items.length-Number(!!rec.side)-Number(!!cur.drink);
+        const extraCount=Math.min(slots,other.length,cfg.level<4?0:cfg.level<11?1:2);
+        const selected=new Set(rec.items);
+        for(let i=0;i<extraCount;i++)selected.add(other[(cur.menu+i)%other.length]);
+        available=pantry.filter(key=>selected.has(key));
+      } else {
+        available=rec.group!==undefined?[...new Set([...rec.items,'cheese'])]:
+          Object.keys(labels).filter(key=>cfg.pool.some(id=>menus[id].items.includes(key)));
+      }
+    }
     const bins=available.map(k=>`<button data-act="topping" data-value="${k}">${img(k)}<span>${labels[k]}</span></button>`);
     if(rec.side)bins.push(`<button data-act="side">${img('tots')}<span>팝 담기</span></button>`);
     if(cfg.drink||cur.drink)bins.push(`<button data-act="juice" class="juice-bin">${img(drinkArt(rec))}<span id="juiceText"></span></button>`);
     return bins.join('');
   }
-  function portionShelf(cur) {
-    const rec=menus[cur.menu];
-    const choices=Bakery.catalogIds.map(i=>menus[i]).filter(r=>r.group===rec.group);
+  function portionShelf(s) {
+    const cur=s.queue[0],rec=menus[cur.menu];
+    const choices=(s.campaign?config(s).pool:Bakery.catalogIds).map(i=>menus[i]).filter(r=>r.group===rec.group);
     const index=choices.indexOf(rec), start=(index-Math.min(index,cur.id%3));
-    return [0,1,2].map(n=>{
+    return choices.slice(0,3).map((_,n)=>{
       const item=choices[(start+n)%choices.length];
       return `<button data-act="portion" data-value="${item.base}">${img(item.base)}<span>${item.name}</span></button>`;
     }).join('');

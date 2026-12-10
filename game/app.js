@@ -4,7 +4,6 @@
   const empty=()=>({version:1,unlocked:0,records:[],daily:null,lessonDone:false,sound:true,shift:null,trialRuns:{},trialBest:{}});
   let profile=empty();
   try {const old=JSON.parse(localStorage.getItem(key)); if(old?.version===1 && Array.isArray(old.records)) profile={...profile,...old};} catch {}
-  if(profile.shift&&!profile.shift.dailyKey)profile.shift.officialToasts=true;
   const lastDay=B.days.length-1;
   const latestClear=profile.records.findLastIndex(record=>record?.stamps>0);
   profile.unlocked=Math.min(lastDay,Math.max(profile.unlocked,latestClear+1));
@@ -13,8 +12,7 @@
   const today=()=>{const d=new Date(); return `${d.getFullYear()}-${U.num(d.getMonth()+1)}-${U.num(d.getDate())}`;};
   const fmt=n=>n.toLocaleString('ko-KR');
   function save() {
-    if(s && B.isMenuShift(s)) profile.catalogShift=s.ended?null:s;
-    else if(s?.trial) {
+    if(s?.trial) {
       if(s.ended) delete profile.trialRuns[s.trial];
       else profile.trialRuns[s.trial]=s;
     } else profile.shift=s&&!s.ended?s:null;
@@ -34,13 +32,12 @@
     if(!dialog.open)dialog.showModal();
   }
   function help() {
-    sheet('help','버터의 조리 노트',`<ol class="instructions"><li>${U.img('golden')}<div><b>노릇할 때 한 번 더</b><p>빈 철판을 눌러 빵을 올려요. ‘딱 좋아!’가 뜰 때 눌러 포장대로 옮기면 굽기 보너스를 받아요.</p></div></li><li>${U.img('cheese')}<div><b>주문표대로 담기</b><p>재료를 누르면 올라가요. 잘못 담았으면 같은 재료를 한 번 더 눌러 빼세요.</p></div></li><li>${U.img('wrapped')}<div><b>따뜻할 때 건네기</b><p>포장 버튼을 누르거나 포장대의 빵을 위로 밀어요. 주문표 아래 기다림 막대가 40% 넘게 남으면 연속 주문이 쌓여요.</p></div></li><li>${U.img('juice')}<div><b>기다리는 시간 활용하기</b><p>두 번째 철판에 빵을 미리 올려요. 3일차부터는 주스도 미리 따라 둘 수 있어요.</p></div></li><li>${U.img('bread')}<div><b>두 장 주문은 첫 장부터</b><p>6일차부터 첫 장을 미리 포장할 수 있어요. 두 번째 장과 주문한 주스가 준비되면 한꺼번에 건네요.</p></div></li></ol><p class="note">★ 목표 달성 · ★★ 목표보다 1건 더, 연속 3건<br>★★★ 목표보다 2건 더, 목표 절반 이상 황금 굽기, 탄 빵과 떠난 손님 0</p>`,`<button class="primary" data-act="close">알겠어요 ${U.icon('check')}</button>`);
+    sheet('help','버터의 조리 노트',`<ol class="instructions"><li>${U.img('golden')}<div><b>노릇할 때 한 번 더</b><p>빈 철판을 눌러 빵을 올려요. ‘딱 좋아!’가 뜰 때 눌러 포장대로 옮기면 굽기 보너스를 받아요.</p></div></li><li>${U.img('cheese')}<div><b>주문표대로 담기</b><p>재료를 누르면 올라가요. 잘못 담았으면 같은 재료를 한 번 더 눌러 빼세요.</p></div></li><li>${U.img('wrapped')}<div><b>따뜻할 때 건네기</b><p>포장 버튼을 누르거나 포장대의 빵을 위로 밀어요. 주문표 아래 기다림 막대가 40% 넘게 남으면 연속 주문이 쌓여요.</p></div></li><li>${U.img('juice')}<div><b>기다리는 시간 활용하기</b><p>두 번째 철판에 빵을 미리 올려요. 7단계 세트부터는 빵이 익는 동안 음료를 따르고 감자 팝을 담아요.</p></div></li><li>${U.img('bread')}<div><b>두 장 주문은 첫 장부터</b><p>22단계부터 첫 장을 미리 포장할 수 있어요. 두 번째 장과 주문표의 음료가 준비되면 한꺼번에 건네요.</p></div></li></ol><p class="note">★ 목표 달성 · ★★ 목표의 절반 이상 연속 배달<br>★★★ 목표의 70% 이상 연속 배달, 탄 빵과 떠난 손님 0</p>`,`<button class="primary" data-act="close">알겠어요 ${U.icon('check')}</button>`);
   }
   function book() {
-    const saved=profile.catalogShift;
-    const resume=saved&&!saved.ended?`<button class="catalog-resume" data-act="resumeMenu" title="${B.menus[B.activeMenu(saved.queue[0])].name}">이어하기</button>`:'';
-    const tools=`<input id="menuSearch" type="search" placeholder="메뉴 검색" aria-label="전체 메뉴 검색">${resume}`;
-    sheet('book',`전 메뉴 <small class="dish-count">${B.catalogIds.length}종</small>`, `<p class="menu-status" role="status"></p><div class="menu-board"></div>`,'',tools);
+    const open=B.days[profile.unlocked].pool.length;
+    const tools='<input id="menuSearch" type="search" placeholder="메뉴 검색" aria-label="전체 메뉴 검색">';
+    sheet('book',`메뉴 수첩 <small class="dish-count">${open}/${B.catalogIds.length}종</small>`, '<p class="menu-status" role="status"></p><div class="menu-board"></div>','',tools);
     const search=el('menuSearch');
     search.addEventListener('input',()=>showMenuBoard(search.value));
     showMenuBoard('');
@@ -53,7 +50,6 @@
     const ids=B.catalogIds;
     const sets=new Map(ids.filter(id=>B.menus[id].setOf).map(id=>[B.menus[id].setOf,id]));
     const tiles=[];
-    let hasSingles=false;
     let count=0;
     for(const id of ids.filter(id=>B.menus[id].group===0)){
       const toast=B.menus[id],set=sets.get(toast.name);
@@ -62,41 +58,40 @@
       count+=options.length;
       const caption=U.img(toast.picture)+'<span>'+toast.name+'</span>';
       const ingredients=toast.items.map(k=>B.labels[k]).join(' · ');
-      if(options.includes(id))hasSingles=true;
       const single=options.includes(id)
-        ? `<button class="dish-main" data-act="pickMenu" data-value="${id}" aria-label="${toast.name}" title="${ingredients}">${caption}</button>`
+        ? `<button class="dish-main" data-future="${toast.level>profile.unlocked+1}" data-act="recipe" data-value="${id}" aria-label="${toast.name}" title="${ingredients}">${caption}</button>`
         : `<label class="dish-main" for="dish-${set}">${caption}</label>`;
       const setButton=options.includes(set)
-        ? `<button class="dish-set" id="dish-${set}" data-act="pickMenu" data-value="${set}" aria-label="${B.menus[set].name}" title="${ingredients} + 감자 팝 · 콜라">세트</button>` : '';
+        ? `<button class="dish-set" data-future="${B.menus[set].level>profile.unlocked+1}" id="dish-${set}" data-act="recipe" data-value="${set}" aria-label="${B.menus[set].name}" title="${ingredients} + 감자 팝 · 콜라">세트</button>` : '';
       tiles.push(`<article class="toast-tile">${single}${setButton}</article>`);
     }
-    const section=(key,title,cards)=>cards.length?`<section class="board-section ${key}" aria-label="${title}"><h3>${title}${key==='toast-board'&&hasSingles?'<small>이름을 누르면 단품</small>':''}</h3><div class="board-grid">${cards.join('')}</div></section>`:'';
+    const section=(key,title,cards)=>cards.length?`<section class="board-section ${key}" aria-label="${title}"><h3>${title}${key==='toast-board'?'<small>눌러서 조리법 보기</small>':''}</h3><div class="board-grid">${cards.join('')}</div></section>`:'';
     const groups=[['side-board','사이드 · 팩',r=>r.group===2||r.double],['drink-board','음료',r=>r.group===3],['jar-board','소스 · 잼',r=>r.group===4]];
     const extras=groups.map(([key,title,belongs])=>{
       const group=ids.filter(id=>belongs(B.menus[id])&&matches(id));
       count+=group.length;
       return section(key,title,group.map(id=>{
         const r=B.menus[id];
-        return `<button data-act="pickMenu" data-value="${id}" aria-label="${r.name}">${U.img(r.picture||r.base)}<span>${r.name}</span></button>`;
+        return `<button data-act="recipe" data-future="${r.level>profile.unlocked+1}" data-value="${id}" aria-label="${r.name}">${U.img(r.picture||r.base)}<span>${r.name}</span></button>`;
       }));
     }).join('');
     content.querySelector('.menu-status').textContent=term?'검색 결과 '+count+'종':'';
     content.querySelector('.menu-board').innerHTML=section('toast-board','토스트',tiles)+extras;
   }
-  function startMenu(id) {
-    const open=()=>{s=B.open(0,'',false,'',{selectedMenu:id});closeSheet(false);play();};
-    const old=profile.catalogShift;
-    if(old && !old.ended) {
-      pending=open;
-      sheet('replace','새 메뉴로 시작할까요?',`<p class="description">‘${B.menus[id].name}’ 주문부터 새로 시작해요. 지금까지 전 메뉴 영업에서 건넨 주문은 ${old.served}건이에요.</p>`,'<button class="soft" data-act="resumeMenu">하던 영업 이어하기</button><button class="primary" data-act="replace">새 메뉴로 시작</button>');
-    } else open();
+  function recipe(id){
+    const r=B.menus[id];
+    if(!r||!r.level)return;
+    const instruction=r.portion?(r.group===3?'진열대에서 음료를 골라 컵에 따라요.':r.group===4?'진열대에서 병을 골라 포장해요.':'진열대에서 사이드를 골라 담아요.'):
+      '구운 빵에 '+r.items.map(k=>B.labels[k]).join(' · ')+'를 담아요.'+
+      (r.double?' 두 장을 포장하고 아메리카노를 곁들여요.':r.side?' 감자 팝과 콜라를 곁들여요.':'');
+    sheet('recipe',r.name,`<div class="recipe-preview">${U.img(r.picture||r.base)}<b>${r.level}단계부터 주문</b></div><p class="description">${instruction}</p>`,'<button class="soft" data-act="book">수첩으로</button><button class="primary" data-act="close">닫기</button>');
   }
   function play(){
     if(!s)return;mode='play';document.body.dataset.mode=mode; s.paused=false; notice='';recentServe=false; ticketKey='';plateKey='';banked=0;saveTime=0; last=performance.now();
     screen.innerHTML=U.station(s);window.scrollTo(0,0);draw();save();
   }
   function begin(day,dailyKey=''){
-    sel=day;s=B.open(day,dailyKey,!profile.lessonDone,'',{officialToasts:true});closeSheet(false);play();
+    sel=day;s=B.open(day,dailyKey,!profile.lessonDone);closeSheet(false);play();
   }
   function courses(){sheet('courses','세 주문 챌린지',U.courses(profile));}
   function startCourse(key, fresh=false){
@@ -114,11 +109,6 @@
   function pause(){sheet('pause','잠깐 쉬어가요',`<div class="pause-art">${U.img('butter')}</div><p class="description">철판과 주문을 잠시 멈췄어요.</p>`,`${s.trial?'<button class="soft" data-act="restartCourse">처음부터</button>':''}<button class="soft" data-act="leave">가게로</button><button class="primary" data-act="close">이어서 굽기 ${U.icon('arrow')}</button>`);}
   function finish(){
     mode='result';document.body.dataset.mode=mode;
-    if(B.isMenuShift(s)){
-      save();A.play('end');
-      screen.innerHTML=`<section class="receipt"><div class="receipt-head">${U.img('wrapped')}<small>전 메뉴 영업</small><h1>오늘의 주문 마감</h1></div><div class="receipt-total"><span>건넨 주문</span><b>${s.served}건</b></div><p>매출 ${fmt(s.score)}점 · 최고 연속 주문 ${s.bestCombo}건</p><div class="result-buttons"><button class="soft" data-act="menuLobby">가게로</button><button class="primary" data-act="book">다른 메뉴 고르기</button></div></section>`;
-      window.scrollTo(0,0);return;
-    }
     if(s.trial){
       const previous=profile.trialBest[s.trial],total=s.splits.at(-1);
       if(!previous || total<previous.total) profile.trialBest[s.trial]={total,splits:[...s.splits]};
@@ -130,10 +120,10 @@
     else{const prev=profile.records[s.day];profile.records[s.day]={stamps:Math.max(prev?.stamps||0,stars),score:Math.max(prev?.score||0,s.score)};if(success)profile.unlocked=Math.max(profile.unlocked,Math.min(lastDay,s.day+1));}
     save(); A.play('end');
     const final=!s.dailyKey&&s.day===lastDay&&success, again=s.dailyKey?'러시 다시 도전':'다시 굽기';
-    const headline=final?'등불 거리까지 완주!':success&&s.day===4&&!s.dailyKey?'골목 축제 대성공!':success?'오늘도 잘 구웠어요!':'오늘의 영업 마감';
+    const headline=final?'30단계 완주!':s.dailyKey?'오늘의 러시 마감':success?`${s.day+1}단계 완료!`:`${s.day+1}단계 영업 마감`;
     const scores=[['건넨 주문',`${s.served} / ${cfg.goal}건`],['최고 연속 주문',`${s.bestCombo}건`],['황금 굽기',`${s.perfect}장`],['탄 빵 · 떠난 손님',`${s.burns}장 · ${s.missed}명`]];
     if(cfg.pair)scores.splice(1,0,['두 장 주문',`${s.pairsServed}건`]);
-    screen.innerHTML=`<section class="receipt"><div class="receipt-head">${U.img('butter')}<small>${s.dailyKey?'DAILY RUSH':`DAY ${U.num(s.day+1)}`} ・ 영업 정산</small><h1>${headline}</h1><div class="stars" aria-label="별 ${stars}개">${'★'.repeat(stars)}<span>${'☆'.repeat(3-stars)}</span></div></div><div class="receipt-total"><span>매출 점수</span><b>${fmt(s.score)}<small>점</small></b></div><dl>${scores.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl><p>${s.dailyKey?`오늘 내 최고 ${fmt(profile.daily.score)}점`:final?'늦은 저녁까지 찾아온 손님들이 인사해요.':success?`다음 영업은 ‘${B.days[s.day+1].name}’예요.`:`${cfg.goal-s.served}건 더 건네면 다음 도장을 받아요.`}</p><div class="result-buttons"><button class="soft" data-act="lobby">가게로</button><button class="primary" data-act="${!s.dailyKey&&success&&!final?'nextDay':'retry'}">${!s.dailyKey&&success&&!final?'다음 영업':again} ${U.icon('arrow')}</button></div></section>`;
+    screen.innerHTML=`<section class="receipt"><div class="receipt-head">${U.img('butter')}<small>${s.dailyKey?'DAILY RUSH':`${s.day+1} / ${B.days.length}단계`} ・ 영업 정산</small><h1>${headline}</h1><div class="stars" aria-label="별 ${stars}개">${'★'.repeat(stars)}<span>${'☆'.repeat(3-stars)}</span></div></div><div class="receipt-total"><span>매출 점수</span><b>${fmt(s.score)}<small>점</small></b></div><dl>${scores.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl><p>${s.dailyKey?`오늘 내 최고 ${fmt(profile.daily.score)}점`:final?'67가지 메뉴를 모두 익혔어요. 수고했어요!':success?`다음 단계 새 메뉴 · ${B.days[s.day+1].additions.map(id=>B.menus[id].name).join(', ')}`:`${cfg.goal-s.served}건 더 건네면 다음 도장을 받아요.`}</p><div class="result-buttons"><button class="soft" data-act="lobby">가게로</button><button class="primary" data-act="${!s.dailyKey&&success&&!final?'nextDay':'retry'}">${!s.dailyKey&&success&&!final?`${s.day+2}단계 시작`:again} ${U.icon('arrow')}</button></div></section>`;
     window.scrollTo(0,0);
   }
   const feedback={needPortion:'주문한 상품을 진열대에서 골라요.',portioned:'포장대에 준비했어요!',sideReady:'감자 팝을 담았어요.',needSide:'세트에 곁들일 감자 팝을 담아요.',wait:'아직 속이 하얘요. 조금만 기다려요.',occupied:'포장대의 토스트를 먼저 건네요.',discard:'탄 빵을 치웠어요. 새 빵을 올려요.',needBread:'구운 빵을 포장대로 가져와요.',recipe:'주문표의 재료와 맞춰 주세요.',needDrink:'세트에는 완성된 주스가 필요해요.',pour:'주스를 따르는 중이에요.',pouring:'주스가 차고 있어요.',drinkReady:'주스 한 잔 준비됐어요.',perfect:'황금빛 토스트 배달 완료!',served:'따끈한 토스트 배달 완료!',removed:'재료를 뺐어요.',packed:'두 번째 빵을 준비해요.'};
@@ -148,9 +138,9 @@
       ({pour:drink+' 따르기 시작!',needDrink:drink+' 한 잔을 준비해 주세요.',pouring:drink+'를 따르는 중이에요.',drinkReady:drink+' 한 잔 준비됐어요.'})[res]:
       rec.portion&&res==='served'?rec.name+' 배달 완료!':feedback[res];
     if(msg)tell(msg);else notice='';
-    if(res==='perfect'||res==='served'){if(!s.trial&&!B.isMenuShift(s))profile.lessonDone=true; recentServe=true;
+    if(res==='perfect'||res==='served'){if(!s.trial&&!s.dailyKey)profile.lessonDone=true; recentServe=true;
       setTimeout(()=>{recentServe=false;},550); if(navigator.vibrate)navigator.vibrate(22);}
-    if(['recipe','needDrink','occupied'].includes(res)) {A.play('warning');const card=el('order');card.classList.remove('nudge');void card.offsetWidth;card.classList.add('nudge');}
+    if(['recipe','needDrink','needSide','needPortion','occupied'].includes(res)) {A.play('warning');const card=el('order');card.classList.remove('nudge');void card.offsetWidth;card.classList.add('nudge');}
     else A.play(res);
     if(s.ended){finish();return;}
     draw(res==='perfect'||res==='served'?servedId:0);save();
@@ -178,7 +168,7 @@
       const shelf=el('portionShelf'), bench=bins.closest('.bench');
       bench.classList.toggle('portion-mode',!!rec.portion);
       shelf.hidden=!rec.portion;
-      if(rec.portion)shelf.innerHTML=U.portionShelf(cur);
+      if(rec.portion)shelf.innerHTML=U.portionShelf(s);
       bench.querySelector('.bench-heading h2').innerHTML=U.icon(rec.portion?'ticket':'fire')+' '+(rec.portion?'상품 진열대':'버터 철판');
       bench.querySelector('.bench-heading>span').textContent=rec.portion?(rec.group===3?'주문한 음료를 골라 따라요':rec.group===4?'주문한 병을 골라 포장해요':'주문한 사이드를 담아요'):'노릇해지면 꺼내요';
     }
@@ -241,11 +231,10 @@
     switch(action){
       case 'sound':profile.sound=!profile.sound;soundIcon();save();A.play('tap');break;
       case 'book':book();break;
-      case 'pickMenu':startMenu(Number(v));break;
-      case 'resumeMenu':s=profile.catalogShift;closeSheet(false);play();break;
-      case 'menuLobby':leaveTrial();break;case 'help':help();break;
+      case 'recipe':recipe(Number(v));break;
+      case 'help':help();break;
       case 'start': if(s)play();else begin(sel);break;
-      case 'day':if(Number(v)!==sel||s){replace(()=>{s=null;sel=Number(v);save();closeSheet(false);home();});} break;
+      case 'day':if(Number(v)>=0&&Number(v)<=profile.unlocked&&(Number(v)!==sel||s)){replace(()=>{s=null;sel=Number(v);save();closeSheet(false);home();});} break;
       case 'trials':courses();break;
       case 'course':startCourse(v);break;
       case 'trialRetry':startCourse(s.trial,true);break;
@@ -254,9 +243,9 @@
       case 'daily':daily();break;case 'rushStart':replace(()=>begin(4,today()));break;
       case 'replace':{const go=pending;pending=null;go?.();break;}
       case 'pause':pause();break;case 'close':closeSheet();break;
-      case 'leave':if(s.trial||B.isMenuShift(s)){leaveTrial();break;}closeSheet(false);if(s.dailyKey)sel=profile.unlocked;save();home();break;
+      case 'leave':if(s.trial){leaveTrial();break;}closeSheet(false);if(s.dailyKey)sel=profile.unlocked;save();home();break;
       case 'lobby':if(s.trial){leaveTrial();break;}sel=s.dailyKey?profile.unlocked:Math.min(profile.unlocked,s.day+(B.stamps(s)>0?1:0));s=null;save();home();break;
-      case 'retry':begin(s.day,s.dailyKey);break;case 'nextDay':begin(s.day+1);break;
+      case 'retry':begin(s.day,s.dailyKey);break;case 'nextDay':if(s.ended&&!s.dailyKey&&s.day<profile.unlocked)begin(s.day+1);break;
       case 'pan':act(action,Number(v));break;case 'side':case 'portion':case 'topping':case 'juice':case 'serve':act(action,v);break;
     }
   });
@@ -270,7 +259,7 @@
   window.addEventListener('pagehide',()=>{if(mode==='play'){syncTrial();s.paused=true;save();}});
   window.addEventListener('pageshow',()=>{if(mode==='play'&&s.paused&&!dialog.open)pause();});
   window.butterPause=interrupt;
-  window.butterBack=()=>{if(dialog.open){closeSheet();return true;}if(mode==='play'){pause();return true;}if(mode==='result'){document.querySelector('[data-act=lobby],[data-act=menuLobby]').click();return true;}return false;};
+  window.butterBack=()=>{if(dialog.open){closeSheet();return true;}if(mode==='play'){pause();return true;}if(mode==='result'){document.querySelector('[data-act=lobby]').click();return true;}return false;};
   window.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&!dialog.open&&mode==='play'){pause();return;}
     if(e.key.toLowerCase()==='f'&&!e.repeat){if(document.fullscreenElement)document.exitFullscreen?.();else document.documentElement.requestFullscreen?.().catch(()=>{});return;}
@@ -288,10 +277,7 @@
   window.advanceTime=ms=>{for(let t=0;t<ms && mode==='play';t+=50)tick(Math.min(50,ms-t)/1000);draw();last=performance.now();};
   window.addEventListener('resize',()=>draw());
   if(s)s.paused=true;save();home();
-  if(location.hash==='#menu')book();
-  window.addEventListener('hashchange',()=>{
-    if(location.hash==='#menu')book();else if(modal==='book')closeSheet();
-  });
+  if(location.hash==='#menu')history.replaceState(history.state,'',location.href.split('#')[0]);
   requestAnimationFrame(frame);
   if('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !location.hostname.endsWith('androidplatform.net')){
     const cacheGame=()=>navigator.serviceWorker.register('sw.js').catch(()=>{});

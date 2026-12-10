@@ -6,13 +6,25 @@ const box={window:{}};
 vm.runInNewContext(fs.readFileSync(new URL('../game/catalog.js',import.meta.url),'utf8'),box);
 vm.runInNewContext(fs.readFileSync(new URL('../game/rules.js',import.meta.url),'utf8'),box);
 const B=box.window.Bakery;
+// Queued orders from the 1.4 save format must finish under their original rules.
+function oldShift(day) {
+  const openings={2:[3,0,14,3979666727],3:[5,6,12,612443086],4:[7,6,11,1540186741],
+    5:[8,3,13,2467930396,5],6:[9,4,11,3395674051,8]};
+  const [a,b,left,seed,second]=openings[day];
+  const s={day,dailyKey:'',seed,lastMenu:b,serial:2,pans:[null,null],plate:null,juice:-1,
+    elapsed:0,served:0,score:0,bestCombo:0,combo:0,missed:0,burns:0,perfect:0,pairsServed:0,
+    lesson:false,paused:false,ended:false,
+    queue:[{id:1,menu:a,drink:day!==5,left:left+(second===undefined?0:4)},{id:2,menu:b,drink:false,left}]};
+  if(second!==undefined)s.queue[0].second=second;
+  return s;
+}
 function step(s,t) { while(t>0&&!s.ended){const dt=Math.min(.05,t);B.tick(s,dt);t-=dt;} }
 test('first order waits for the learner and exact toppings',()=>{
   const s=B.open(0,'',true);B.action(s,'pan',1);step(s,60);
   assert.equal(s.elapsed,0);assert.equal(B.stage(s,s.pans[1]),'gold');
   B.action(s,'pan',1);B.action(s,'topping','cheese');assert.equal(B.action(s,'serve'),'recipe');
-  B.action(s,'topping','cheese');B.action(s,'topping','egg');
-  assert.equal(B.action(s,'serve'),'perfect');assert.equal(s.score,165);
+  for(const k of B.menus[s.queue[0].menu].items.filter(k=>k!=='cheese'))B.action(s,'topping',k);
+  assert.equal(B.action(s,'serve'),'perfect');assert.equal(s.score,195);
   assert.equal(B.action(s,'serve'),'needBread');step(s,1);assert.ok(s.elapsed>.99);
 });
 test('an early lift does not consume the bread and burnt toast counts once',()=>{
@@ -21,22 +33,22 @@ test('an early lift does not consume the bread and burnt toast counts once',()=>
   assert.equal(s.pans[0],null);
 });
 test('an unfinished drink blocks dispatch but preserves the sandwich',()=>{
-  const s=B.open(2);assert.ok(s.queue[0].drink);B.action(s,'pan',0);step(s,3.7);B.action(s,'pan',0);
+  const s=oldShift(2);assert.ok(s.queue[0].drink);B.action(s,'pan',0);step(s,3.7);B.action(s,'pan',0);
   for(const k of B.menus[s.queue[0].menu].items)B.action(s,'topping',k);
   B.action(s,'juice');assert.equal(B.action(s,'serve'),'needDrink');assert.ok(s.plate);step(s,2.6);
   assert.equal(B.action(s,'serve'),'perfect');assert.equal(s.juice,-1);
 });
 test('pause freezes both pans, the drink, the queue and the clock',()=>{
-  const s=B.open(3); B.action(s,'pan',0);B.action(s,'juice');step(s,1);s.paused=true;
+  const s=oldShift(3); B.action(s,'pan',0);B.action(s,'juice');step(s,1);s.paused=true;
   const before=JSON.stringify(s);step(s,60);B.action(s,'pan',1);assert.equal(JSON.stringify(s),before);
 });
 test('one, two and three stamp thresholds, bronze on meeting only the target',()=>{
-  const s=B.open(4);Object.assign(s,{served:9,perfect:9,bestCombo:9});assert.equal(B.stamps(s),0);
+  const s=oldShift(4);Object.assign(s,{served:9,perfect:9,bestCombo:9});assert.equal(B.stamps(s),0);
   s.served=10;assert.equal(B.stamps(s),1);s.served=11;assert.equal(B.stamps(s),2);s.served=12;assert.equal(B.stamps(s),3);
   s.burns=1;assert.equal(B.stamps(s),2);s.burns=0;s.missed=1;assert.equal(B.stamps(s),2);
 });
 function work(parallel) {
-  const s=B.open(4);let pan=0;
+  const s=oldShift(4);let pan=0;
   // Each action uses the same 0.45 seconds in both runs.
   const touch=(kind,v)=>{B.action(s,kind,v);step(s,.45);};
   while(!s.ended){
@@ -66,7 +78,7 @@ function toast(s, menu, gold=true) {
 }
 
 test('a two-toast ticket pays once, after both toasts and the juice are ready',()=>{
-  const s=B.open(6);
+  const s=oldShift(6);
   const first=s.queue[0];
   assert.notEqual(first.menu,first.second);
   assert.equal(first.drink,true);
@@ -91,7 +103,7 @@ test('a two-toast ticket pays once, after both toasts and the juice are ready',(
 });
 
 test('an abandoned two-toast ticket loses its packed toast and pays nothing',()=>{
-  const s=B.open(5);
+  const s=oldShift(5);
   const first=s.queue[0];
   assert.equal(toast(s,first.menu),'packed');
   step(s,first.left+.1);
@@ -139,40 +151,55 @@ test('every course ends on its third full delivery and records cumulative tenths
   }
 });
 
-test('all 67 products can be selected, prepared and handed to a customer',()=>{
-  const ids=B.catalogIds;
-  assert.deepEqual([0,1,2,3,4].map(group=>ids.filter(id=>B.menus[id].group===group).length),[24,25,7,7,4]);
-  assert.equal(new Set(ids.map(id=>B.menus[id].name)).size,67);
-  for(const id of ids){
-    const s=B.open(0,'',false,'',{selectedMenu:id}), ticket=s.queue[0], recipe=B.menus[id];
-    assert.equal(ticket.menu,id);
-    for(const item of recipe.items)assert.ok(B.labels[item],item);
-    if(recipe.portion){
-      assert.equal(B.action(s,'serve'),'needPortion');
-      assert.equal(B.action(s,'portion','wrong'),'recipe');
-      B.action(s,'portion',recipe.base);
-    } else {
-      const cook=()=>{
-        B.action(s,'pan',0);step(s,3.4);B.action(s,'pan',0);
-        for(const item of recipe.items)B.action(s,'topping',item);
-      };
-      cook();
-      if(recipe.double){assert.equal(B.action(s,'serve'),'packed');assert.equal(s.served,0);cook();}
-      if(recipe.side){assert.equal(B.action(s,'serve'),'needSide');B.action(s,'side');}
-      if(ticket.drink){assert.equal(B.action(s,'serve'),'needDrink');B.action(s,'juice');step(s,2.6);}
-    }
-    assert.ok(['perfect','served'].includes(B.action(s,'serve')),recipe.name);
-    assert.equal(s.served,1,recipe.name);assert.equal(s.queue[0].id,2);
+
+test('each of the 30 stages adds dishes, raises the required pace and keeps earlier dishes',()=>{
+  assert.equal(B.days.length,30);
+  const all=new Set();
+  for(const [day,cfg] of B.days.entries()){
+    assert.ok(cfg.additions.length>0);
+    for(const id of cfg.additions){assert.ok(!all.has(id));all.add(id);assert.equal(B.menus[id].level,day+1);}
+    assert.deepEqual(new Set(cfg.pool),all);
+    if(day){const prev=B.days[day-1];assert.ok(cfg.goal>=prev.goal && cfg.patience<prev.patience && cfg.seconds/cfg.goal<prev.seconds/prev.goal);}
   }
+  assert.equal(B.days[0].pool.length,2);
+  assert.deepEqual(all,new Set(B.catalogIds));assert.equal(all.size,67);
 });
-test('a menu shift rotates through the whole catalogue once and works after JSON restore',()=>{
-  let s=B.open(0,'',false,'',{selectedMenu:B.catalogIds[53]});
-  const seen=new Set();
-  for(let i=0;i<67;i++){
-    const id=s.queue[0].menu;
-    assert.ok(!seen.has(id));seen.add(id);
-    s.elapsed=0;s.queue[0].left=.1;B.tick(s,.2);
-    s=JSON.parse(JSON.stringify(s));
+function prepare(s,cost){
+  const cur=s.queue[0],rec=B.menus[B.activeMenu(cur)];
+  const touch=(kind,value)=>{B.action(s,kind,value);step(s,cost);};
+  if(rec.portion){touch('portion',rec.base);}
+  else{
+    touch('pan',0);
+    if(cur.drink && s.juice<0)touch('juice');
+    if(rec.side)touch('side');
+    while(!s.ended && B.stage(s,s.pans[0])==='raw')step(s,.05);
+    touch('pan',0);
+    for(const key of rec.items)touch('topping',key);
   }
-  assert.equal(s.queue[0].menu,B.catalogIds[53]);
+  touch('serve');
+}
+test('all stages can be cleared with timed controls over different order sequences',()=>{
+  const cooked=new Set();
+  for(let day=0;day<30;day++)for(let seed=0;seed<20;seed++){
+    const s=B.open(day,'',false,'',seed*39827);
+    const cfg=B.config(s), opening=new Set();
+    while(!s.ended){
+      const t=s.queue[0],id=B.activeMenu(t);
+      assert.ok(cfg.pool.includes(id));cooked.add(id);
+      if(t.id<=2*cfg.additions.length-1)opening.add(t.menu);
+      prepare(s,.38);
+    }
+    for(const id of cfg.additions)assert.ok(opening.has(id),'opening order on stage '+cfg.level);
+    assert.equal(s.served,cfg.goal,'stage '+cfg.level+' seed '+seed);
+    assert.equal(s.missed,0);assert.ok(B.stamps(s)>0);
+  }
+  assert.deepEqual(cooked,new Set(B.catalogIds));
+});
+test('saving mid-stage restores the same upcoming orders and timeouts fail the goal',()=>{
+  const s=B.open(29,'',false,'',1234);
+  prepare(s,.25);
+  const resumed=JSON.parse(JSON.stringify(s));
+  for(let i=0;i<4;i++){prepare(s,.25);prepare(resumed,.25);}
+  assert.equal(JSON.stringify(s),JSON.stringify(resumed));
+  const idle=B.open(0);step(idle,91);assert.equal(idle.ended,true);assert.equal(B.stamps(idle),0);
 });
