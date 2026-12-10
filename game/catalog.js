@@ -33,7 +33,7 @@
     ['햄 스페셜 토스트','golden','cornEgg ham cabbage cheese'],
     ['햄치즈 토스트','golden','cornEgg ham cheese']
   ].map(([name,base,ingredients],index) => ({name,base,picture:'toast-'+String(index+1).padStart(2,'0'),items:ingredients.split(' '),group:0}));
-  const sets = toasts.map(toast => ({...toast,name:toast.name+' 세트',group:1,side:true,drinkName:'콜라'}));
+  const sets = toasts.map(toast => ({...toast,setOf:toast.name,name:toast.name+' 세트',group:1,side:true,drinkName:'콜라'}));
   const pack = {name:'추억의 야채토스트팩',base:'golden',picture:'toast-veggie',items:['cornEgg','cabbage'],group:1,double:true,drinkName:'아메리카노'};
   const packaged = [
     ['양송이 크림 컵스프','soup'],['코울슬로','slaw'],['칠리 포테이토 팝','chiliTots'],

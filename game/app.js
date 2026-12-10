@@ -26,38 +26,62 @@
   document.querySelectorAll('[data-icon]').forEach(n=>n.outerHTML=U.icon(n.dataset.icon)); soundIcon();
   function home(){mode='home';document.body.dataset.mode=mode;screen.innerHTML=U.home(sel,profile,!!s);window.scrollTo(0,0);}
   function closeSheet(resume=true){if(dialog.open)dialog.close();modal='';
+    if(location.hash==='#menu')history.replaceState(history.state,'',location.href.split('#')[0]);
     if(mode==='play'&&s && resume){s.paused=false;last=performance.now();save();}}
-  function sheet(type,title,body,buttons='') {
+  function sheet(type,title,body,buttons='',tools='') {
     modal=type;if(mode==='play'&&s){syncTrial();s.paused=true;save();}
-    content.innerHTML=`<div class="sheet-top"><h2 id="sheetTitle">${title}</h2><button data-act="close" class="round" aria-label="닫기">${U.icon('close')}</button></div>${body}${buttons?`<div class="sheet-actions">${buttons}</div>`:''}`;
+    content.innerHTML=`<div class="sheet-top"><h2 id="sheetTitle"${tools?' tabindex="-1" autofocus':''}>${title}</h2>${tools}<button data-act="close" class="round" aria-label="닫기">${U.icon('close')}</button></div>${body}${buttons?`<div class="sheet-actions">${buttons}</div>`:''}`;
     if(!dialog.open)dialog.showModal();
   }
   function help() {
     sheet('help','버터의 조리 노트',`<ol class="instructions"><li>${U.img('golden')}<div><b>노릇할 때 한 번 더</b><p>빈 철판을 눌러 빵을 올려요. ‘딱 좋아!’가 뜰 때 눌러 포장대로 옮기면 굽기 보너스를 받아요.</p></div></li><li>${U.img('cheese')}<div><b>주문표대로 담기</b><p>재료를 누르면 올라가요. 잘못 담았으면 같은 재료를 한 번 더 눌러 빼세요.</p></div></li><li>${U.img('wrapped')}<div><b>따뜻할 때 건네기</b><p>포장 버튼을 누르거나 포장대의 빵을 위로 밀어요. 주문표 아래 기다림 막대가 40% 넘게 남으면 연속 주문이 쌓여요.</p></div></li><li>${U.img('juice')}<div><b>기다리는 시간 활용하기</b><p>두 번째 철판에 빵을 미리 올려요. 3일차부터는 주스도 미리 따라 둘 수 있어요.</p></div></li><li>${U.img('bread')}<div><b>두 장 주문은 첫 장부터</b><p>6일차부터 첫 장을 미리 포장할 수 있어요. 두 번째 장과 주문한 주스가 준비되면 한꺼번에 건네요.</p></div></li></ol><p class="note">★ 목표 달성 · ★★ 목표보다 1건 더, 연속 3건<br>★★★ 목표보다 2건 더, 목표 절반 이상 황금 굽기, 탄 빵과 떠난 손님 0</p>`,`<button class="primary" data-act="close">알겠어요 ${U.icon('check')}</button>`);
   }
-  function book(group=0) {
-    const {groups}=window.ToastCatalog, saved=profile.catalogShift;
-    const tabs=groups.map((name,i)=>`<button data-act="menuGroup" data-value="${i}" aria-pressed="${i===group}">${name}</button>`).join('');
-    const resume=saved&&!saved.ended?`<button class="catalog-resume" data-act="resumeMenu">전 메뉴 영업 이어하기 · ${B.menus[B.activeMenu(saved.queue[0])].name} ${U.icon('arrow')}</button>`:'';
-    sheet('book','이삭토스트 전 메뉴',`<p class="catalog-note">첫 주문을 고르세요. 대표 재료로 간단히 조리해요.</p>${resume}<input id="menuSearch" type="search" placeholder="전체 67종에서 메뉴 검색" aria-label="전체 메뉴 검색"><nav class="catalog-tabs" aria-label="메뉴 분류">${tabs}</nav><h3 class="menu-count" aria-live="polite"></h3><div class="catalog-list"></div>`);
+  function book() {
+    const saved=profile.catalogShift;
+    const resume=saved&&!saved.ended?`<button class="catalog-resume" data-act="resumeMenu" title="${B.menus[B.activeMenu(saved.queue[0])].name}">이어하기</button>`:'';
+    const tools=`<input id="menuSearch" type="search" placeholder="메뉴 검색" aria-label="전체 메뉴 검색">${resume}`;
+    sheet('book',`전 메뉴 <small class="dish-count">${B.catalogIds.length}종</small>`, `<p class="menu-status" role="status"></p><div class="menu-board"></div>`,'',tools);
     const search=el('menuSearch');
-    search.addEventListener('input',()=>menuRows(group,search.value));
-    menuRows(group,'');
+    search.addEventListener('input',()=>showMenuBoard(search.value));
+    showMenuBoard('');
     dialog.scrollTop=0;
   }
-  function menuRows(group,query) {
-    const term=query.replace(/\s+/g,'');
-    const entries=B.catalogIds.filter(id=>term?B.menus[id].name.replace(/\s+/g,'').includes(term):B.menus[id].group===group);
-    const list=content.querySelector('.catalog-list');
-    content.querySelector('.menu-count').textContent=(term?'검색 결과':window.ToastCatalog.groups[group])+' '+entries.length+'종';
-    content.querySelectorAll('[data-act=menuGroup]').forEach(b=>b.setAttribute('aria-pressed',String(!term&&Number(b.dataset.value)===group)));
-    list.innerHTML=entries.map(id=>{
-      const r=B.menus[id];
-      const subtitle=r.portion?(r.group===3?'컵에 따르기':r.group===4?'병 포장하기':'용기에 담기'):
-        (r.double?'두 장 · ':'')+r.items.map(k=>B.labels[k]).join(' · ')+(r.side?' + 감자 팝':'')+(r.drinkName?' + '+r.drinkName:'');
-      return `<button data-act="pickMenu" data-value="${id}"><span class="dish-art">${U.img(r.picture||r.base)}${r.side?U.img('soda'):r.double?U.img('coffee'):''}</span><span><b>${r.name}</b><small>${subtitle}</small></span>${U.icon('arrow')}</button>`;
-    }).join('') || '<p class="catalog-note">일치하는 메뉴가 없어요. 다른 메뉴명을 입력해 보세요.</p>';
-    list.scrollTop=0;
+  function showMenuBoard(query) {
+    const normalize=value=>value.replace(/\s+/g,'');
+    const term=normalize(query);
+    const matches=id=>normalize(B.menus[id].name).includes(term);
+    const ids=B.catalogIds;
+    const sets=new Map(ids.filter(id=>B.menus[id].setOf).map(id=>[B.menus[id].setOf,id]));
+    const tiles=[];
+    let hasSingles=false;
+    let count=0;
+    for(const id of ids.filter(id=>B.menus[id].group===0)){
+      const toast=B.menus[id],set=sets.get(toast.name);
+      const options=[id,set].filter(option=>option!==undefined && matches(option));
+      if(!options.length)continue;
+      count+=options.length;
+      const caption=U.img(toast.picture)+'<span>'+toast.name+'</span>';
+      const ingredients=toast.items.map(k=>B.labels[k]).join(' · ');
+      if(options.includes(id))hasSingles=true;
+      const single=options.includes(id)
+        ? `<button class="dish-main" data-act="pickMenu" data-value="${id}" aria-label="${toast.name}" title="${ingredients}">${caption}</button>`
+        : `<label class="dish-main" for="dish-${set}">${caption}</label>`;
+      const setButton=options.includes(set)
+        ? `<button class="dish-set" id="dish-${set}" data-act="pickMenu" data-value="${set}" aria-label="${B.menus[set].name}" title="${ingredients} + 감자 팝 · 콜라">세트</button>` : '';
+      tiles.push(`<article class="toast-tile">${single}${setButton}</article>`);
+    }
+    const section=(key,title,cards)=>cards.length?`<section class="board-section ${key}" aria-label="${title}"><h3>${title}${key==='toast-board'&&hasSingles?'<small>이름을 누르면 단품</small>':''}</h3><div class="board-grid">${cards.join('')}</div></section>`:'';
+    const groups=[['side-board','사이드 · 팩',r=>r.group===2||r.double],['drink-board','음료',r=>r.group===3],['jar-board','소스 · 잼',r=>r.group===4]];
+    const extras=groups.map(([key,title,belongs])=>{
+      const group=ids.filter(id=>belongs(B.menus[id])&&matches(id));
+      count+=group.length;
+      return section(key,title,group.map(id=>{
+        const r=B.menus[id];
+        return `<button data-act="pickMenu" data-value="${id}" aria-label="${r.name}">${U.img(r.picture||r.base)}<span>${r.name}</span></button>`;
+      }));
+    }).join('');
+    content.querySelector('.menu-status').textContent=term?'검색 결과 '+count+'종':'';
+    content.querySelector('.menu-board').innerHTML=section('toast-board','토스트',tiles)+extras;
   }
   function startMenu(id) {
     const open=()=>{s=B.open(0,'',false,'',{selectedMenu:id});closeSheet(false);play();};
@@ -216,7 +240,7 @@
     A.unlock();
     switch(action){
       case 'sound':profile.sound=!profile.sound;soundIcon();save();A.play('tap');break;
-      case 'book':book();break;case 'menuGroup':book(Number(v));break;
+      case 'book':book();break;
       case 'pickMenu':startMenu(Number(v));break;
       case 'resumeMenu':s=profile.catalogShift;closeSheet(false);play();break;
       case 'menuLobby':leaveTrial();break;case 'help':help();break;
@@ -263,7 +287,12 @@
   window.render_game_to_text=()=>JSON.stringify({mode,modal,day:sel+1,...(mode==='play'?counterState():{}),coordinates:'화면 왼쪽 위 원점, 오른쪽 +x 아래 +y',unlocked:profile.unlocked+1,...(s?{state:s,grill:s.pans.map(t=>B.stage(s,t)),current:s.queue[0]?B.menus[B.activeMenu(s.queue[0])]:null,next:s.queue[1]?B.menus[s.queue[1].menu]:null}:{})});
   window.advanceTime=ms=>{for(let t=0;t<ms && mode==='play';t+=50)tick(Math.min(50,ms-t)/1000);draw();last=performance.now();};
   window.addEventListener('resize',()=>draw());
-  if(s)s.paused=true;save();home();requestAnimationFrame(frame);
+  if(s)s.paused=true;save();home();
+  if(location.hash==='#menu')book();
+  window.addEventListener('hashchange',()=>{
+    if(location.hash==='#menu')book();else if(modal==='book')closeSheet();
+  });
+  requestAnimationFrame(frame);
   if('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !location.hostname.endsWith('androidplatform.net')){
     const cacheGame=()=>navigator.serviceWorker.register('sw.js').catch(()=>{});
     if(navigator.onLine)cacheGame();else window.addEventListener('online',cacheGame,{once:true});
