@@ -77,6 +77,25 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
       assert.equal(cfg.goal,day+5);
       assert.equal(opening.waitingLine.length,cfg.lineSize);
       assert.ok(cfg.additions.includes(opening.state.queue[0].menu));
+      if(day===2){
+        assert.ok(opening.current.items.includes('bacon'));
+        assert.equal(await page.locator('[data-act=topping][data-value=bacon]').count(),0);
+        assert.match(await page.locator('#pan3').innerText(),/베이컨/);
+        for(const i of [0,1,2,3])await tap('pan',i);
+        await advance(3350);await shot('bacon-grill');await tap('pan',0);await tap('pan',2);
+        for(const k of opening.current.items.filter(k=>!egg(k)&&k!=='bacon'))await tap('topping',k);
+        await tap('pan',1);await tap('serve');assert.equal((await state()).state.served,0);
+        await tap('pause');await tap('leave');await page.reload();await tap('start');
+        await tap('pan',3);await tap('pan',1);await tap('serve');assert.equal((await state()).state.served,1);
+        await advance((cfg.seconds+5)*1000);
+        const retry=(await state()).state;
+        assert.equal(retry.day,day);assert.equal(retry.retryReady,true);assert.equal(retry.served,0);
+        assert.equal(retry.elapsed,0);assert.equal(retry.score,0);assert.equal(retry.plate,null);
+        assert.ok(retry.pans.every(p=>p===null));assert.deepEqual(retry.queue.map(t=>[t.id,t.menu]),opening.state.queue.map(t=>[t.id,t.menu]));
+        await shot('stage-retry');await page.reload();await tap('start');await advance(15000);
+        const restored=await state();assert.equal(restored.state.elapsed,0);assert.equal(restored.unlocked,3);
+        assert.equal(restored.state.queue[0].id,1);assert.match(await page.locator('#tip').innerText(),/3단계 목표 미달/);
+      }
       if([4,6,21,29].includes(day))await shot('stage-'+(day+1));
       await page.evaluate(()=>{
         const read=()=>JSON.parse(window.render_game_to_text());
@@ -85,13 +104,13 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
           const st=read(),cur=st.state.queue[0],recipe=st.current;
           if(recipe.portion)click('portion',recipe.base);
           else {
-            const eggs=recipe.items.filter(Bakery.isEgg);
-            click('pan',0);click('pan',1);eggs.forEach((_,i)=>click('pan',i+2));
+            const grilled=recipe.items.filter(k=>Bakery.isEgg(k)||k==='bacon');
+            click('pan',0);click('pan',1);grilled.forEach((_,i)=>click('pan',i+2));
             if(cur.drink&&st.state.juice<0)click('juice');
             if(recipe.side)click('side');
             window.advanceTime(3300);click('pan',0);
-            eggs.forEach((_,i)=>click('pan',i+2));
-            for(const k of recipe.items.filter(k=>!Bakery.isEgg(k)))click('topping',k);
+            grilled.forEach((_,i)=>click('pan',i+2));
+            for(const k of recipe.items.filter(k=>!grilled.includes(k)))click('topping',k);
             click('pan',1);
           }
           click('serve');
@@ -123,12 +142,12 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
     assert.equal(await page.locator('.queue-person[data-mood=late]:not(.leaving)').count(),1);
     await tap('pause');await tap('leave');await page.locator('.stage-map summary').tap();
     await tap('day',0);await tap('replace');await tap('start');await advance(76000);
-    assert.equal((await state()).mode,'result');assert.equal((await state()).state.served,0);
-    assert.equal(await page.locator('[data-act=nextDay]').count(),0);
-    await tap('lobby');assert.equal(await page.locator('[data-act=sound]').getAttribute('aria-pressed'),'false');
+    assert.equal((await state()).mode,'play');assert.equal((await state()).state.retryReady,true);
+    assert.equal((await state()).state.served,0);assert.equal((await state()).state.day,0);
+    await tap('pause');await tap('leave');assert.equal(await page.locator('[data-act=sound]').getAttribute('aria-pressed'),'false');
     if(name==='chromium'){
       await page.evaluate(()=>navigator.serviceWorker.ready);await context.setOffline(true);await page.reload();
-      await page.locator('.stage-map summary').tap();await tap('day',4);await tap('start');
+      await page.locator('.stage-map summary').tap();await tap('day',4);await tap('replace');await tap('start');
       await page.setViewportSize({width:320,height:568});
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       const recipe=(await state()).current;assert.ok(recipe.portion);await tap('portion',recipe.base);await tap('serve');

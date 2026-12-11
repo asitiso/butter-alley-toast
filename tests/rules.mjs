@@ -51,6 +51,31 @@ test('both egg burners cook independently and a covered sandwich survives a relo
   assert.equal(B.action(resumed,'topping','ham'),'alreadyCovered');
   assert.equal(B.action(resumed,'serve'),'perfect');assert.equal(resumed.served,1);
 });
+test('raw, burnt and uncooked bacon cannot fill a bacon ticket',()=>{
+  const s=B.open(2,'',false,'',19);
+  const rec=B.menus[s.queue[0].menu];
+  assert.ok(rec.items.includes('bacon'));
+  s.plate={gold:true,items:B.filling(s,rec).filter(key=>key!=='bacon')};
+  assert.equal(B.action(s,'topping','bacon'),'grillBacon');
+  assert.equal(B.action(s,'pan',3),'place');assert.equal(B.action(s,'pan',3),'wait');
+  assert.equal(B.action(s,'serve'),'recipe');
+  step(s,7.3);assert.equal(B.action(s,'pan',3),'discard');assert.equal(B.action(s,'serve'),'recipe');
+  B.action(s,'pan',3);B.action(s,'pan',1);step(s,3.4);
+  assert.equal(B.action(s,'pan',1),'fillFirst');assert.equal(B.action(s,'pan',3),'baconAdded');
+  assert.equal(B.action(s,'serve'),'needLid');assert.equal(B.action(s,'pan',1),'covered');
+  assert.equal(B.action(s,'serve'),'perfect');assert.equal(s.served,1);
+});
+test('the fourth pan retains its food across a handoff and older saves retain their egg',()=>{
+  const s=B.open(2);
+  B.action(s,'pan',3);const next=B.menus.findIndex(r=>r.name==='햄치즈 토스트');
+  s.queue[0].menu=next;
+  assert.equal(B.panFood(s,3),'bacon');assert.equal(B.action(s,'pan',3),'clearPan');
+  assert.equal(B.panFood(s,3),'egg');
+  B.action(s,'pan',3);delete s.fourthPanFood;
+  s.queue[0].menu=B.menus.findIndex(r=>r.name==='스크램블 베이컨');
+  assert.equal(B.panFood(s,3),'egg');assert.equal(B.action(s,'pan',3),'clearPan');
+  assert.equal(B.panFood(s,3),'bacon');
+});
 test('an unfinished drink blocks dispatch but preserves the sandwich',()=>{
   const s=oldShift(2);assert.ok(s.queue[0].drink);B.action(s,'pan',0);step(s,3.7);B.action(s,'pan',0);
   for(const k of B.menus[s.queue[0].menu].items)B.action(s,'topping',k);
@@ -193,18 +218,18 @@ function prepare(s,cost){
   if(rec.portion){touch('portion',rec.base);}
   else{
     const modern=s.pans.length===4, items=B.filling(s,rec);
-    const eggs=modern?items.filter(B.isEgg):[];
+    const grilled=modern?items.filter(key=>B.isEgg(key)||key==='bacon'):[];
     touch('pan',0);
-    if(modern){for(const [i] of eggs.entries())touch('pan',2+i);touch('pan',1);}
+    if(modern){for(const [i] of grilled.entries())touch('pan',2+i);touch('pan',1);}
     if(cur.drink && s.juice<0)touch('juice');
     if(rec.side)touch('side');
     while(!s.ended && B.stage(s,s.pans[0])==='raw')step(s,.05);
     touch('pan',0);
-    for(const [i] of eggs.entries()){
+    for(const [i] of grilled.entries()){
       while(!s.ended && B.stage(s,s.pans[2+i])==='raw')step(s,.05);
       touch('pan',2+i);
     }
-    for(const key of items)if(!modern||!B.isEgg(key))touch('topping',key);
+    for(const key of items)if(!grilled.includes(key))touch('topping',key);
     if(modern){while(!s.ended && B.stage(s,s.pans[1])==='raw')step(s,.05);touch('pan',1);}
   }
   touch('serve');

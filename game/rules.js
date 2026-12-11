@@ -66,6 +66,14 @@
   const activeMenu = order => order.packed ? order.second : order.menu;
   const matches = (items, recipe) => items.length === recipe.length && recipe.every(item => items.includes(item));
   const isEgg = key => key==='egg' || key==='cornEgg' || key==='scramble';
+  const fourthPanTarget = recipe => recipe.items.includes('bacon')?'bacon':'egg';
+  // The fourth burner keeps the food that was placed, even if the customer leaves.
+  function panFood(s,slot) {
+    if(slot<2)return 'bread';
+    if(slot===2)return 'egg';
+    if(s.pans[3]!==null)return s.fourthPanFood || 'egg';
+    return fourthPanTarget(menus[activeMenu(s.queue[0])]);
+  }
   function filling(s,recipe) {
     if((s?.pans.length??4)===4 && !recipe.portion && !recipe.items.some(isEgg))return ['egg',...recipe.items];
     return recipe.items;
@@ -128,7 +136,7 @@
       serial: 0, lastMenu: -1, queue: [], pans: [null,null,null,null], plate: null, juice: -1,
       elapsed: 0, served: 0, score: 0, bestCombo: 0, combo: 0, missed: 0, burns: 0, perfect: 0, pairsServed: 0,
       lesson: !trial && !dailyKey && day === 0 && lesson, paused: false, ended: false };
-    if (!trial && !dailyKey){s.campaign=true;s.campaignVersion=2;s.deck=[];s.seed=seed>>>0;}
+    if (!trial && !dailyKey){s.campaign=true;s.campaignVersion=2;s.deck=[];s.startSeed=s.seed=seed>>>0;}
     if (trial) {
       s.trial = trial;
       s.started = false;
@@ -148,7 +156,7 @@
     return t < ready + 4 ? 'cooked' : 'burnt';
   }
   function tick(s,dt) {
-    if (s.ended || s.paused || dt <= 0) return;
+    if (s.ended || s.paused || s.retryReady || dt <= 0) return;
     const cfg = config(s);
     if (s.trial && !s.started) return;
     if (!s.trial && !s.lesson) dt = Math.min(dt, cfg.seconds - s.elapsed);
@@ -174,17 +182,28 @@
     const cur=s.queue[0], recipe=menus[activeMenu(cur)];
     if (kind==='portion' && recipe.portion) {
       if (value!==recipe.items[0]) return 'recipe';
-      s.plate={gold:false,items:[value]};return 'portioned';
+      delete s.retryReady;s.plate={gold:false,items:[value]};return 'portioned';
     }
-    if (kind==='side' && recipe.side) {cur.sideReady=true;return 'sideReady';}
+    if (kind==='side' && recipe.side) {delete s.retryReady;cur.sideReady=true;return 'sideReady';}
     if (kind === 'pan' && Number.isInteger(value) && value>=0 && value<s.pans.length) {
       if (recipe.portion) return;
       const phase = stage(s,s.pans[value]);
-      if (phase === 'empty') { if (s.trial) s.started=true; s.pans[value]=0; return 'place'; }
+      const food=panFood(s,value);
+      if (phase === 'empty') {
+        delete s.retryReady;
+        if(s.trial)s.started=true;
+        if(value===3)s.fourthPanFood=food;
+        s.pans[value]=0;return 'place';
+      }
+      if(value===3 && food!==fourthPanTarget(recipe)){s.pans[value]=null;return 'clearPan';}
       if (phase === 'raw') return 'wait';
       if (phase === 'burnt') { s.pans[value]=null; return 'discard'; }
       if (value>=2) {
         if(!s.plate)return 'needBase';
+        if(food==='bacon'){
+          if(s.plate.covered || s.plate.items.includes('bacon'))return 'baconReady';
+          s.plate.items.push('bacon');s.pans[value]=null;return 'baconAdded';
+        }
         const missing=filling(s,recipe).find(key=>isEgg(key) && !s.plate.items.includes(key));
         if(!missing || s.plate.covered)return 'eggReady';
         s.plate.items.push(missing);s.pans[value]=null;
@@ -202,12 +221,13 @@
       if (!s.plate) return 'needBread';
       if (s.plate.covered) return 'alreadyCovered';
       if (s.pans.length===4 && isEgg(value)) return 'grillEgg';
+      if (s.pans.length===4 && value==='bacon') return 'grillBacon';
       const i = s.plate.items.indexOf(value);
       if (i >= 0) { s.plate.items.splice(i,1); return 'removed'; }
       s.plate.items.push(value); return 'added';
     }
     if (kind === 'juice' && (config(s).drink || cur.drink)) {
-      if (s.juice < 0) { if (s.trial) s.started=true; s.juice=0; return 'pour'; }
+      if (s.juice < 0) { delete s.retryReady;if (s.trial) s.started=true; s.juice=0; return 'pour'; }
       return s.juice >= 2.5 ? 'drinkReady' : 'pouring';
     }
     if (kind !== 'serve') return;
@@ -254,5 +274,5 @@
     if (s.served >= goal+2 && s.perfect >= Math.ceil(goal/2) && !s.burns && !s.missed) return 3;
     return s.served >= goal+1 && s.bestCombo >= 3 ? 2 : 1;
   }
-  window.Bakery = { catalogIds, labels, menus, days, daily, trials, config, open, action, tick, stage, stamps, isPacking, activeMenu, matches, patience, filling, isEgg };
+  window.Bakery = { catalogIds, labels, menus, days, daily, trials, config, open, action, tick, stage, stamps, isPacking, activeMenu, matches, patience, filling, isEgg, panFood, fourthPanTarget };
 })();

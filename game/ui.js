@@ -31,7 +31,7 @@
       const locked=i>profile.unlocked,stars=profile.records[i]?.stamps||0;
       return `<button data-act="day" data-value="${i}" aria-label="${i+1}단계 ${d.name}${locked?' 잠김':''}" aria-pressed="${i===day}" ${locked?'disabled':''}><b>${num(i+1)}</b><small>${locked?icon('lock'):stars?'★'.repeat(stars):'도전'}</small></button>`;
     }).join('');
-    return `<section class="poster"><div class="poster-art" role="img" aria-label="앞치마를 두른 고양이 버터가 토스트를 굽는다"></div><div class="poster-copy"><div class="english"><span></span>BUTTER ALLEY TOAST<span></span></div><h1>버터골목<br><em>토스트</em><i class="spark">✦</i></h1><p>${resume?`‘${current.name}’ 영업 중 · ${profile.shift.served}/${current.goal}건 배달`:`${cfg.name} · 주문 메뉴 ${cfg.pool.length}종 · ${shiftTime(cfg.seconds)} 안에 손님 ${cfg.goal}명에게 건네요.`}</p><button id="start" class="primary" data-act="start">${resume?'영업 이어하기':(day+1)+'단계 시작'}${icon('arrow')}</button></div></section>
+    return `<section class="poster"><div class="poster-art" role="img" aria-label="앞치마를 두른 고양이 버터가 토스트를 굽는다"></div><div class="poster-copy"><div class="english"><span></span>BUTTER ALLEY TOAST<span></span></div><h1>버터골목<br><em>토스트</em><i class="spark">✦</i></h1><p>${resume?`‘${current.name}’ 영업 중 · ${profile.shift.served}/${current.goal}건 배달`:`${cfg.name} · 주문 메뉴 ${cfg.pool.length}종 · ${shiftTime(cfg.seconds)} 안에 손님 ${cfg.goal}명에게 건네요.`}</p><button id="start" class="primary" data-act="start">${resume?(profile.shift.retryReady?(day+1)+'단계 다시 시작':'영업 이어하기'):(day+1)+'단계 시작'}${icon('arrow')}</button></div></section>
     <section class="journal stage-journal"><div class="section-title"><h2>${icon('book')} ${day+1}단계 새 메뉴</h2><span>${cleared} / ${days.length}단계 완료</span></div><div class="new-dishes">${newDishes}</div><details class="stage-map"><summary>단계 기록 보기</summary><div class="stage-grid">${stages}</div></details></section>
     <button class="trial-banner" data-act="trials"><span class="trial-seal">${img('trial-clock')}</span><span><strong>세 주문 챌린지</strong><small>${Object.keys(profile.trialRuns).length?'진행 중인 코스 이어하기':'세 주문을 건네고 내 기록에 도전해요'}</small></span>${icon('arrow')}</button><button data-act="daily" class="text-btn stage-daily">${icon('fire')} 오늘의 러시 ${icon('arrow')}</button>`;
   }
@@ -62,7 +62,7 @@
           Object.keys(labels).filter(key=>cfg.pool.some(id=>menus[id].items.includes(key)));
       }
     }
-    if(s.pans.length===4)available=available.filter(key=>!Bakery.isEgg(key));
+    if(s.pans.length===4)available=available.filter(key=>!Bakery.isEgg(key)&&key!=='bacon');
     const bins=available.map(k=>`<button data-act="topping" data-value="${k}">${img(k)}<span>${labels[k]}</span></button>`);
     if(rec.side)bins.push(`<button data-act="side">${img('tots')}<span>팝 담기</span></button>`);
     if(cfg.drink||cur.drink)bins.push(`<button data-act="juice" class="juice-bin">${img(drinkArt(rec))}<span id="juiceText"></span></button>`);
@@ -134,7 +134,7 @@
     return `<div class="order-no"><span>${icon('ticket')} ${orderLabel}</span><b>NO. ${String(cur.id).padStart(3,'0')}</b></div><div class="ticket-body">${img(who.key+'-'+(late?'late':'wait'),who.name,'guest')}<div><h2>${rec.name}${cur.drink&&!pair&&!rec.drinkName?' 세트':''}${step}</h2><div class="order-items">${Bakery.filling(s,rec).map(k=>`<span class="req ${s.plate?.items.includes(k)?'picked':''}">${img(k)}${labels[k]}</span>`).join('')}${rec.side?`<span class="req ${cur.sideReady?'picked':''}">${img('tots')}감자 팝</span>`:''}${cur.drink?`<span class="req ${s.juice>=2.5?'picked':''}">${img(drinkArt(rec))}${rec.drinkName||'주스'}</span>`:''}</div>${next}</div></div>${s.trial?'':'<div class="patience"><i id="patience"></i></div>'}`;
   }
   const sprite={};
-  for(const key of ['bread','golden','burnt','bagel','brioche','egg']) { const im=new Image(); im.src=`art/${key}.webp`; sprite[key]=im; }
+  for(const key of ['bread','golden','burnt','bagel','brioche','egg','bacon']) { const im=new Image(); im.src=`art/${key}.webp`; sprite[key]=im; }
   function drawPan(canvas,s) {
     const ctx=canvas.getContext('2d'), rect=canvas.getBoundingClientRect(), ratio=Math.min(window.devicePixelRatio||1,2);
     const W=rect.width,H=rect.height;
@@ -154,7 +154,7 @@
       }
       const base=menus[Bakery.activeMenu(s.queue[0])].base;
       const special=i>=2||base==='bagel'||base==='brioche';
-      const im=sprite[i>=2?'egg':special?base:phase==='raw'?'bread':phase==='burnt'?'burnt':'golden'];
+      const im=sprite[i>=2?Bakery.panFood(s,i):special?base:phase==='raw'?'bread':phase==='burnt'?'burnt':'golden'];
       const width=Math.min(H*.80,slotWidth*.84), height=width*.83;
       if(im.complete&&im.naturalWidth){ctx.save();if(i>=2 && phase==='raw')ctx.globalAlpha=.47+.53*Math.min(1,time/config(s).interval);if(special)ctx.filter=phase==='burnt'?'brightness(.38) sepia(.6)':phase==='raw'?'saturate(.6) brightness(1.13)':'none';ctx.drawImage(im,x-width/2,y-height*.48,width,height);ctx.restore();}
       if(!special&&phase==='raw'&&sprite.golden.complete&&sprite.golden.naturalWidth){ctx.globalAlpha=Math.min(.87,time/config(s).interval);ctx.drawImage(sprite.golden,x-width/2,y-height*.48,width,height);ctx.globalAlpha=1;}

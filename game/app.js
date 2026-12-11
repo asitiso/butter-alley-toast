@@ -33,7 +33,7 @@
   }
   function help() {
     const oldGrill=s?.pans.length===2;
-    sheet('help','버터의 조리 노트',`<ol class="instructions"><li>${U.img('golden')}<div><b>${oldGrill?'노릇할 때 한 번 더':'왼쪽은 빵, 오른쪽은 달걀'}</b><p>${oldGrill?'철판에 빵을 올리고 노릇해지면 포장대로 옮겨요.':'왼쪽 두 칸에 빵 두 장, 오른쪽 칸에 달걀을 올려 함께 구워요. 다 익으면 빵 한 장을 먼저 포장대로 옮겨요.'}</p></div></li><li>${U.img('cheese')}<div><b>${oldGrill?'주문표대로 담기':'속을 채우고 빵 덮기'}</b><p>${oldGrill?'주문표에 있는 재료를 빵에 담아요.':'익은 달걀과 주문 재료를 아랫빵에 담아요. 달걀이 두 종류면 두 칸에서 구워요. 남은 구운 빵을 눌러 덮어요.'}</p></div></li><li>${U.img('wrapped')}<div><b>따뜻할 때 건네기</b><p>포장 버튼을 누르거나 포장대의 빵을 위로 밀어요. 주문표 아래 기다림 막대가 40% 넘게 남으면 연속 주문이 쌓여요.</p></div></li><li>${U.img('juice')}<div><b>기다리는 시간 활용하기</b><p>두 번째 철판에 빵을 미리 올려요. 7단계 세트부터는 빵이 익는 동안 음료를 따르고 감자 팝을 담아요.</p></div></li><li>${U.img('bread')}<div><b>두 장 주문은 첫 장부터</b><p>22단계부터 첫 장을 미리 포장할 수 있어요. 두 번째 장과 주문표의 음료가 준비되면 한꺼번에 건네요.</p></div></li></ol><p class="note">★ 목표 달성 · ★★ 목표의 절반 이상 연속 배달<br>★★★ 목표의 70% 이상 연속 배달, 탄 재료와 떠난 손님 0</p>`,`<button class="primary" data-act="close">알겠어요 ${U.icon('check')}</button>`);
+    sheet('help','버터의 조리 노트',`<ol class="instructions"><li>${U.img('golden')}<div><b>${oldGrill?'노릇할 때 한 번 더':'빵과 속재료 함께 굽기'}</b><p>${oldGrill?'철판에 빵을 올리고 노릇해지면 포장대로 옮겨요.':'왼쪽 두 칸에 빵 두 장, 오른쪽 칸에 달걀을 올려 함께 구워요. 다 익으면 빵 한 장을 먼저 포장대로 옮겨요.'}</p></div></li><li>${U.img('cheese')}<div><b>${oldGrill?'주문표대로 담기':'속을 채우고 빵 덮기'}</b><p>${oldGrill?'주문표에 있는 재료를 빵에 담아요.':'익은 달걀과 주문 재료를 아랫빵에 담아요. 베이컨 주문은 맨 오른쪽 칸에서 베이컨도 구워요. 달걀이 두 종류면 두 칸에서 구워요. 남은 구운 빵을 눌러 덮어요.'}</p></div></li><li>${U.img('wrapped')}<div><b>따뜻할 때 건네기</b><p>포장 버튼을 누르거나 포장대의 빵을 위로 밀어요. 주문표 아래 기다림 막대가 40% 넘게 남으면 연속 주문이 쌓여요.</p></div></li><li>${U.img('juice')}<div><b>기다리는 시간 활용하기</b><p>두 번째 철판에 빵을 미리 올려요. 7단계 세트부터는 빵이 익는 동안 음료를 따르고 감자 팝을 담아요.</p></div></li><li>${U.img('bread')}<div><b>두 장 주문은 첫 장부터</b><p>22단계부터 첫 장을 미리 포장할 수 있어요. 두 번째 장과 주문표의 음료가 준비되면 한꺼번에 건네요.</p></div></li></ol><p class="note">★ 목표 달성 · ★★ 목표의 절반 이상 연속 배달<br>★★★ 목표의 70% 이상 연속 배달, 탄 재료와 떠난 손님 0</p>`,`<button class="primary" data-act="close">알겠어요 ${U.icon('check')}</button>`);
   }
   function book() {
     const open=B.days[profile.unlocked].pool.length;
@@ -83,7 +83,7 @@
     const r=B.menus[id];
     if(!r||!r.level)return;
     const instruction=r.portion?(r.group===3?'진열대에서 음료를 골라 컵에 따라요.':r.group===4?'진열대에서 병을 골라 포장해요.':'진열대에서 사이드를 골라 담아요.'):
-      '아랫빵에 '+B.filling(s,r).map(k=>(B.isEgg(k)?'구운 ':'')+B.labels[k]).join(' · ')+'를 담아요.'+(s?.pans.length===2?'':' 구운 윗빵으로 덮어요.')+
+      '아랫빵에 '+B.filling(s,r).map(k=>((B.isEgg(k)||k==='bacon')&&s?.pans.length!==2?'구운 ':'')+B.labels[k]).join(' · ')+'를 담아요.'+(s?.pans.length===2?'':' 구운 윗빵으로 덮어요.')+
       (r.double?' 두 장을 포장하고 아메리카노를 곁들여요.':r.side?' 감자 팝과 콜라를 곁들여요.':'');
     sheet('recipe',r.name,`<div class="recipe-preview">${U.img(r.picture||r.base)}<b>${r.level}단계부터 주문</b></div><p class="description">${instruction}</p>`,'<button class="soft" data-act="book">수첩으로</button><button class="primary" data-act="close">닫기</button>');
   }
@@ -119,15 +119,22 @@
     const cfg=B.config(s),stars=B.stamps(s),success=stars>0;
     if(s.dailyKey){const old=profile.daily;profile.daily={date:s.dailyKey,score:Math.max(s.score,old?.date===s.dailyKey?old.score:0)};}
     else{const prev=profile.records[s.day];profile.records[s.day]={stamps:Math.max(prev?.stamps||0,stars),score:Math.max(prev?.score||0,s.score)};if(success)profile.unlocked=Math.max(profile.unlocked,Math.min(lastDay,s.day+1));}
-    save(); A.play('end');
+    A.play('end');
+    if(!s.dailyKey && !success){
+      s=B.open(s.day,'',!profile.lessonDone,'',s.startSeed);
+      s.retryReady=true;
+      play();
+      return;
+    }
+    save();
     const final=!s.dailyKey&&s.day===lastDay&&success, again=s.dailyKey?'러시 다시 도전':'다시 굽기';
-    const headline=final?'30단계 완주!':s.dailyKey?'오늘의 러시 마감':success?`${s.day+1}단계 완료!`:`${s.day+1}단계 영업 마감`;
+    const headline=final?'30단계 완주!':s.dailyKey?'오늘의 러시 마감':`${s.day+1}단계 완료!`;
     const scores=[['건넨 주문',`${s.served} / ${cfg.goal}건`],['최고 연속 주문',`${s.bestCombo}건`],['황금 굽기',`${s.perfect}장`],['탄 재료 · 떠난 손님',`${s.burns}장 · ${s.missed}명`]];
     if(cfg.pair)scores.splice(1,0,['두 장 주문',`${s.pairsServed}건`]);
-    screen.innerHTML=`<section class="receipt"><div class="receipt-head">${U.img('butter')}<small>${s.dailyKey?'DAILY RUSH':`${s.day+1} / ${B.days.length}단계`} ・ 영업 정산</small><h1>${headline}</h1><div class="stars" aria-label="별 ${stars}개">${'★'.repeat(stars)}<span>${'☆'.repeat(3-stars)}</span></div></div><div class="receipt-total"><span>매출 점수</span><b>${fmt(s.score)}<small>점</small></b></div><dl>${scores.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl><p>${s.dailyKey?`오늘 내 최고 ${fmt(profile.daily.score)}점`:final?'67가지 메뉴를 모두 익혔어요. 수고했어요!':success?`다음 단계 새 메뉴 · ${B.days[s.day+1].additions.map(id=>B.menus[id].name).join(', ')}`:`${cfg.goal-s.served}건 더 건네면 다음 도장을 받아요.`}</p><div class="result-buttons"><button class="soft" data-act="lobby">가게로</button><button class="primary" data-act="${!s.dailyKey&&success&&!final?'nextDay':'retry'}">${!s.dailyKey&&success&&!final?`${s.day+2}단계 시작`:again} ${U.icon('arrow')}</button></div></section>`;
+    screen.innerHTML=`<section class="receipt"><div class="receipt-head">${U.img('butter')}<small>${s.dailyKey?'DAILY RUSH':`${s.day+1} / ${B.days.length}단계`} ・ 영업 정산</small><h1>${headline}</h1><div class="stars" aria-label="별 ${stars}개">${'★'.repeat(stars)}<span>${'☆'.repeat(3-stars)}</span></div></div><div class="receipt-total"><span>매출 점수</span><b>${fmt(s.score)}<small>점</small></b></div><dl>${scores.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl><p>${s.dailyKey?`오늘 내 최고 ${fmt(profile.daily.score)}점`:final?'67가지 메뉴를 모두 익혔어요. 수고했어요!':`다음 단계 새 메뉴 · ${B.days[s.day+1].additions.map(id=>B.menus[id].name).join(', ')}`}</p><div class="result-buttons"><button class="soft" data-act="lobby">가게로</button><button class="primary" data-act="${!s.dailyKey&&success&&!final?'nextDay':'retry'}">${!s.dailyKey&&success&&!final?`${s.day+2}단계 시작`:again} ${U.icon('arrow')}</button></div></section>`;
     window.scrollTo(0,0);
   }
-  const feedback={needBase:'구운 아랫빵을 먼저 꺼내요.',eggReady:'이 주문의 달걀은 다 담았어요.',eggAdded:'구운 달걀을 담았어요!',grillEgg:'달걀은 오른쪽 철판에서 구워요.',fillFirst:'주문한 속재료를 채운 뒤 윗빵을 덮어요.',covered:'윗빵을 덮었어요!',needLid:'구운 빵을 한 장 더 눌러 덮어요.',alreadyCovered:'윗빵까지 덮었어요.',needPortion:'주문한 상품을 진열대에서 골라요.',portioned:'포장대에 준비했어요!',sideReady:'감자 팝을 담았어요.',needSide:'세트에 곁들일 감자 팝을 담아요.',wait:'아직 익는 중이에요. 조금만 기다려요.',occupied:'포장대의 토스트를 먼저 건네요.',discard:'탄 재료를 치웠어요. 다시 구워요.',needBread:'구운 빵을 포장대로 가져와요.',recipe:'주문표의 재료와 맞춰 주세요.',needDrink:'세트에는 완성된 주스가 필요해요.',pour:'주스를 따르는 중이에요.',pouring:'주스가 차고 있어요.',drinkReady:'주스 한 잔 준비됐어요.',perfect:'황금빛 토스트 배달 완료!',served:'따끈한 토스트 배달 완료!',removed:'재료를 뺐어요.',packed:'두 번째 빵을 준비해요.'};
+  const feedback={grillBacon:'베이컨은 맨 오른쪽 철판에서 구워요.',baconReady:'이 주문의 베이컨은 다 담았어요.',baconAdded:'구운 베이컨을 담았어요!',clearPan:'철판을 비웠어요. 새 주문의 재료를 올려요.',needBase:'구운 아랫빵을 먼저 꺼내요.',eggReady:'이 주문의 달걀은 다 담았어요.',eggAdded:'구운 달걀을 담았어요!',grillEgg:'달걀은 오른쪽 철판에서 구워요.',fillFirst:'주문한 속재료를 채운 뒤 윗빵을 덮어요.',covered:'윗빵을 덮었어요!',needLid:'구운 빵을 한 장 더 눌러 덮어요.',alreadyCovered:'윗빵까지 덮었어요.',needPortion:'주문한 상품을 진열대에서 골라요.',portioned:'포장대에 준비했어요!',sideReady:'감자 팝을 담았어요.',needSide:'세트에 곁들일 감자 팝을 담아요.',wait:'아직 익는 중이에요. 조금만 기다려요.',occupied:'포장대의 토스트를 먼저 건네요.',discard:'탄 재료를 치웠어요. 다시 구워요.',needBread:'구운 빵을 포장대로 가져와요.',recipe:'주문표의 재료와 맞춰 주세요.',needDrink:'세트에는 완성된 주스가 필요해요.',pour:'주스를 따르는 중이에요.',pouring:'주스가 차고 있어요.',drinkReady:'주스 한 잔 준비됐어요.',perfect:'황금빛 토스트 배달 완료!',served:'따끈한 토스트 배달 완료!',removed:'재료를 뺐어요.',packed:'두 번째 빵을 준비해요.'};
   function tell(msg,seconds=1.7){notice=msg;noticeUntil=performance.now()+seconds*1000;}
   function act(kind,value){
     if(!s||mode!=='play'||s.paused)return;
@@ -162,6 +169,7 @@
     const cfg=B.config(s),cur=s.queue[0],items=s.plate?.items||[];
     const rec=B.menus[B.activeMenu(cur)], filling=B.filling(s,rec);
     const sandwich=s.pans.length===4 && !rec.portion;
+    const bacon=sandwich && rec.items.includes('bacon');
     const first=B.isPacking(cur), patience=s.trial?0:B.patience(s,cur);
     const late=!s.trial && !s.lesson && cur.left<patience*.4;
     const bins=el('bins'), layoutKey=cur.id+'.'+Number(!!cur.packed);
@@ -172,7 +180,7 @@
       shelf.hidden=!rec.portion;
       if(rec.portion)shelf.innerHTML=U.portionShelf(s);
       bench.querySelector('.bench-heading h2').innerHTML=U.icon(rec.portion?'ticket':'fire')+' '+(rec.portion?'상품 진열대':'버터 철판');
-      bench.querySelector('.bench-heading>span').textContent=rec.portion?(rec.group===3?'주문한 음료를 골라 따라요':rec.group===4?'주문한 병을 골라 포장해요':'주문한 사이드를 담아요'):sandwich?'왼쪽 빵 두 칸 · 오른쪽 달걀 두 칸':'노릇해지면 꺼내요';
+      bench.querySelector('.bench-heading>span').textContent=rec.portion?(rec.group===3?'주문한 음료를 골라 따라요':rec.group===4?'주문한 병을 골라 포장해요':'주문한 사이드를 담아요'):bacon?'왼쪽 빵 · 오른쪽 달걀과 베이컨':sandwich?'왼쪽 빵 두 칸 · 오른쪽 달걀 두 칸':'노릇해지면 꺼내요';
     }
     const tk=[cur.id,!!cur.packed,!!cur.sideReady,...items,s.juice>=2.5,late].join('.');
     if(tk!==ticketKey){
@@ -193,8 +201,9 @@
     const phases=s.pans.map(t=>B.stage(s,t));
     const captions={empty:'＋ 빵 올리기',raw:'굽는 중',gold:'딱 좋아! 꺼내기',cooked:'어서 꺼내기',burnt:'탄 빵 치우기'};
     phases.forEach((p,i)=>{
-      const label=el('pan'+i), food=i<2?'빵':'달걀';
-      const caption=sandwich?food+' '+({empty:'올리기',raw:'굽는 중',gold:'꺼내기',cooked:'꺼내기',burnt:'치우기'})[p]:captions[p];
+      const label=el('pan'+i), kind=B.panFood(s,i), food=kind==='bread'?'빵':B.labels[kind];
+      const mustClear=i===3 && kind!==B.fourthPanTarget(rec);
+      const caption=mustClear?food+' 비우기':sandwich?food+' '+({empty:'올리기',raw:'굽는 중',gold:'꺼내기',cooked:'꺼내기',burnt:'치우기'})[p]:captions[p];
       label.textContent=caption;label.dataset.phase=p;label.parentNode.setAttribute('aria-label',`${i+1}번 철판 ${caption}`);
     });
     U.drawPan(el('panArt'),s);
@@ -219,8 +228,9 @@
     else if(phases.includes('gold')||phases.includes('cooked')) hint='노릇한 빵을 눌러 꺼내요!';
     else if(phases.includes('raw'))hint='빵이 익는 동안 다음 주문을 봐요.';
     if(sandwich){
-      if(!s.plate)hint=phases.slice(0,2).some(p=>p==='gold'||p==='cooked')?'익은 빵 하나를 눌러 아랫빵을 놓아요.':'빵 두 장과 달걀을 함께 구워요.';
+      if(!s.plate)hint=phases.slice(0,2).some(p=>p==='gold'||p==='cooked')?'익은 빵 하나를 눌러 아랫빵을 놓아요.':(bacon?'네 칸에 빵 두 장, 달걀, 베이컨을 올려요.':'빵 두 장과 달걀을 함께 구워요.');
       else if(filling.some(k=>B.isEgg(k)&&!items.includes(k)))hint='오른쪽 철판에서 달걀을 구워 담아요.';
+      else if(bacon&&!items.includes('bacon'))hint='맨 오른쪽 철판에서 베이컨을 구워 담아요.';
       else if(!filled)hint='아랫빵 위에 주문한 재료를 담아요.';
       else if(!s.plate.covered)hint='왼쪽 철판의 구운 빵을 눌러 덮어요.';
     }
@@ -229,7 +239,7 @@
     if(first&&s.plate&&complete)hint='첫 장을 포장하고 다음 장을 준비해요.';
     if(s.lesson&&!s.plate&&!phases.includes('raw')&&!phases.includes('gold'))hint=sandwich?'첫 주문은 연습이에요. 빵 두 장과 달걀을 올려요.':'첫 주문은 연습이에요. 빵을 올려요.';
     if(s.trial && !s.started)hint=cfg.drink?'철판이나 주스를 누르면 기록 시작!':'철판에 올리면 기록 시작!';
-    const text=notice && performance.now()<noticeUntil?notice:hint;
+    const text=s.retryReady?`${s.day+1}단계 목표 미달! 첫 주문부터 다시 해요. ${rec.portion?'상품을 고르면':'철판을 누르면'} 시간이 시작돼요.`:notice && performance.now()<noticeUntil?notice:hint;
     if(el('tip').textContent!==text)el('tip').textContent=text;
   }
   function syncTrial(){
